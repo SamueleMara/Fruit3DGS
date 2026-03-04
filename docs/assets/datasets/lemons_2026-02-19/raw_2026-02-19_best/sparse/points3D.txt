@@ -1,2 +1,0 @@
-# Empty file for known pose reconstruction
-# POINT3D_ID, X, Y, Z, R, G, B, ERROR, TRACK[]
