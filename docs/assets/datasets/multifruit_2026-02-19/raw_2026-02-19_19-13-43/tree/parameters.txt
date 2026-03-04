@@ -1,0 +1,7 @@
+radius = (0.755,)
+num_points = 5
+height = 0.65
+center = (0.54, -1.05, 0.7)
+Lemon = 4
+Lemon_green = 3
+place = tree
