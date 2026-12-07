@@ -102,22 +102,21 @@ def fast_ssim(img1, img2):
 # -------------------------------------
 # Binary mask render loss (weighted)
 # -------------------------------------
-def binary_mask_render_loss(gaussians_mask, contrib_indices, contrib_opacities, gt_mask, alpha_mask=None):
-    """
-    Compute differentiable binary mask loss for Gaussian contributions,
-    optionally weighted by alpha_mask (e.g., mask-center weights).
+def topk_semantic_composite(gaussians_mask, contrib_indices, contrib_opacities):
+    """Composite per-Gaussian semantics over the top-K contributor record.
+
+    F(p) = sum_k f_k alpha_k prod_{j<k} (1 - alpha_j), with the K entries in
+    the record's order (descending raw alpha, NOT depth), empty slots (-1)
+    ignored and no background term. Unclamped.
 
     Args:
-        gaussians_mask: [num_gaussians] learnable scalar per Gaussian (0..1)
-        contrib_indices: [H, W, K] top-K Gaussian indices per pixel
-        contrib_opacities: [H, W, K] alpha values of Gaussians per pixel
-        gt_mask: [H, W] binary ground-truth mask (0 or 1)
-        alpha_mask: optional [H, W] float mask to limit loss region
+        gaussians_mask: [N] per-Gaussian semantic value.
+        contrib_indices: [H, W, K] Gaussian index per slot (-1 = empty).
+        contrib_opacities: [H, W, K] raw alpha per slot.
 
     Returns:
-        scalar loss
+        [H, W] composited semantic value.
     """
-    # contrib_indices: [H,W,K] gives gaussian idx per pixel per depth-sorted layer
     H, W, K = contrib_indices.shape
     device = gaussians_mask.device
 
@@ -142,7 +141,32 @@ def binary_mask_render_loss(gaussians_mask, contrib_indices, contrib_opacities, 
                             alpha_prod[:, :, :-1]], dim=2)
 
     # Rendered foreground = Σ f_i * α_i * T_i
-    F_rendered = (f_i * contrib_opacities * alpha_prod).sum(dim=2)
+    return (f_i * contrib_opacities * alpha_prod).sum(dim=2)
+
+
+def binary_mask_render_loss(gaussians_mask, contrib_indices, contrib_opacities, gt_mask, alpha_mask=None):
+    """
+    Compute differentiable binary mask loss for Gaussian contributions,
+    optionally weighted by alpha_mask (e.g., mask-center weights).
+
+    Approximation: the top-K record holds the K Gaussians with the LARGEST raw
+    alpha per pixel, sorted by alpha (not by depth), and the cumulative
+    product below treats that order as front-to-back. Occluded but opaque
+    Gaussians therefore count as if in front, and contributors beyond K are
+    dropped. semantic_full_render_loss() is the exact full-contributor version.
+
+    Args:
+        gaussians_mask: [num_gaussians] learnable scalar per Gaussian (0..1)
+        contrib_indices: [H, W, K] top-K Gaussian indices per pixel (alpha-sorted)
+        contrib_opacities: [H, W, K] alpha values of Gaussians per pixel
+        gt_mask: [H, W] binary ground-truth mask (0 or 1)
+        alpha_mask: optional [H, W] float mask to limit loss region
+
+    Returns:
+        scalar loss
+    """
+    # contrib_indices: [H,W,K] gives gaussian idx per pixel, sorted by descending alpha
+    F_rendered = topk_semantic_composite(gaussians_mask, contrib_indices, contrib_opacities)
     F_rendered = torch.clamp(F_rendered, 0.0, 1.0)
 
     # Optional external mask
@@ -156,6 +180,69 @@ def binary_mask_render_loss(gaussians_mask, contrib_indices, contrib_opacities, 
     # BCE loss against ground-truth binary instance mask
     loss = F.binary_cross_entropy(F_rendered, gt_mask.float())
     return loss
+
+
+def semantic_full_render_loss(semantic_sum, coverage, gt_mask, pixel_weight=None,
+                              normalize_by_coverage=True, eps=1e-6, min_valid_pixels=16):
+    """BCE between the full-contributor semantic render and a binary mask.
+
+    Inputs come from gaussian_renderer.render_semantic_coverage(), i.e. the
+    exact front-to-back composite over every contributor with a zero semantic
+    background:
+        S(p) = sum_i s_i alpha_i T_i,    A(p) = sum_i alpha_i T_i = 1 - T_final(p).
+
+    normalize_by_coverage=True (RigEuler3DGS semantic loss): compare the
+    coverage-normalised mean s_hat = S / A with the mask, weight each pixel's
+    BCE by A, and ignore pixels with no coverage. The mask labels WHAT is at a
+    pixel, not how much of it is covered; comparing the raw sum S instead
+    makes target 1 unreachable wherever A < 1 (silhouettes, thin parts, and
+    every object pixel when masked-RGB training leaves the object with A < 1),
+    which only pushes the semantic values up. A is detached, so this trains
+    the semantic values only.
+
+    normalize_by_coverage=False: plain BCE(clamp(S, 0, 1), mask) over all
+    pixels -- the top-K loss formula, evaluated over all contributors.
+
+    Args:
+        semantic_sum: [H, W] S, differentiable w.r.t. the semantic values.
+        coverage: [H, W] A in [0, 1] (treated as a constant).
+        gt_mask: binary mask with H*W elements ([H, W] or [1, H, W]).
+        pixel_weight: optional [H, W] (or [1, H, W]) extra per-pixel weight.
+        normalize_by_coverage: see above.
+        eps: numerical floor for the division and the BCE clamp.
+        min_valid_pixels: with normalisation, return None if fewer covered
+            pixels than this (nothing meaningful to supervise).
+
+    Returns:
+        (loss scalar or None, stats dict of floats)
+    """
+    H, W = semantic_sum.shape[-2:]
+    semantic_sum = semantic_sum.reshape(H, W)
+    coverage = coverage.detach().reshape(H, W)
+    if gt_mask.numel() != H * W:
+        raise ValueError("gt_mask has {} elements, expected {}x{}".format(gt_mask.numel(), H, W))
+    target = gt_mask.reshape(H, W).to(device=semantic_sum.device, dtype=semantic_sum.dtype)
+    weight = torch.ones_like(coverage)
+    if pixel_weight is not None:
+        weight = weight * pixel_weight.reshape(H, W).to(device=semantic_sum.device, dtype=semantic_sum.dtype)
+
+    if not normalize_by_coverage:
+        pred = semantic_sum.clamp(0.0, 1.0)
+        loss = F.binary_cross_entropy(pred * weight if pixel_weight is not None else pred, target)
+        return loss, {"semantic_mean_pred": float(pred.detach().mean().item()),
+                      "semantic_mean_coverage": float(coverage.mean().item())}
+
+    valid = torch.isfinite(semantic_sum) & (coverage > 1e-8)
+    n_valid = int(valid.sum().item())
+    if n_valid < min_valid_pixels:
+        return None, {"semantic_valid_pixels": float(n_valid)}
+    pred = (semantic_sum / (coverage + eps)).clamp(eps, 1.0 - eps)
+    bce = F.binary_cross_entropy(pred, target, reduction="none")
+    w = coverage * weight * valid.to(coverage.dtype)
+    loss = (w * bce).sum() / (w.sum() + eps)
+    return loss, {"semantic_valid_pixels": float(n_valid),
+                  "semantic_mean_pred": float(pred.detach()[valid].mean().item()),
+                  "semantic_mean_coverage": float(coverage[valid].mean().item())}
 
 
 # -----------------------------

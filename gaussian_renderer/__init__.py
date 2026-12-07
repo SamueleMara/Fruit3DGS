@@ -15,31 +15,24 @@ from scene.gaussian_model import GaussianModel
 from utils.sh_utils import eval_sh
 
 
-def render(viewpoint_camera, pc: GaussianModel, pipe, bg_color: torch.Tensor,
-           scaling_modifier=1.0, separate_sh=False, override_color=None,
-           use_trained_exp=False, contrib=False, K=8):
-    """
-    Render the scene. 
-    
-    Background tensor (bg_color) must be on GPU!
-    """
-    # Create zero tensor for screen-space points (for gradients)
-    screenspace_points = torch.zeros_like(pc.get_xyz, dtype=pc.get_xyz.dtype, requires_grad=True, device="cuda")
-    try:
-        screenspace_points.retain_grad()
-    except:
-        pass
+def _raster_settings(viewpoint_camera, pc: GaussianModel, pipe, bg: torch.Tensor, scaling_modifier=1.0):
+    """Build the rasterizer settings for one camera.
 
-    # Setup rasterization configuration
-    tanfovx = math.tan(viewpoint_camera.FoVx * 0.5)
-    tanfovy = math.tan(viewpoint_camera.FoVy * 0.5)
-
-    raster_settings = GaussianRasterizationSettings(
+    Args:
+        viewpoint_camera: Camera with FoV, image size and world->view / full
+            projection transforms.
+        pc: GaussianModel (only its active SH degree is read).
+        pipe: PipelineParams (debug / antialiasing flags).
+        bg: background on the GPU, one value per rendered channel
+            (3 for RGB, C for a C-channel feature render).
+        scaling_modifier: global scale multiplier for the Gaussians.
+    """
+    return GaussianRasterizationSettings(
         image_height=int(viewpoint_camera.image_height),
         image_width=int(viewpoint_camera.image_width),
-        tanfovx=tanfovx,
-        tanfovy=tanfovy,
-        bg=bg_color,
+        tanfovx=math.tan(viewpoint_camera.FoVx * 0.5),
+        tanfovy=math.tan(viewpoint_camera.FoVy * 0.5),
+        bg=bg,
         scale_modifier=scaling_modifier,
         viewmatrix=viewpoint_camera.world_view_transform,
         projmatrix=viewpoint_camera.full_proj_transform,
@@ -50,14 +43,123 @@ def render(viewpoint_camera, pc: GaussianModel, pipe, bg_color: torch.Tensor,
         antialiasing=pipe.antialiasing
     )
 
+
+def render_feature_field(viewpoint_camera, pc: GaussianModel, pipe, features: torch.Tensor,
+                         bg_feature=None, scaling_modifier=1.0, detach_geometry=False):
+    """Composite a per-Gaussian feature tensor over ALL contributors.
+
+    Uses the full-contributor CUDA feature rasterizer (front-to-back, every
+    Gaussian that passes the alpha tests, exactly like RGB):
+        out[c, p] = sum_i features[i, c] * alpha_i(p) * T_i(p) + T_final(p) * bg_feature[c]
+
+    Args:
+        viewpoint_camera: Camera to render from.
+        pc: GaussianModel supplying geometry and opacity.
+        pipe: PipelineParams.
+        features: [N, C] float tensor, one row per Gaussian, any C >= 1.
+        bg_feature: [C] background per feature channel (default zeros). It is
+            independent of the RGB background used for the colour loss.
+        scaling_modifier: global scale multiplier.
+        detach_geometry: if True, means / opacity / covariance are detached so
+            the loss on this render trains only `features`.
+
+    Returns:
+        dict with "render" [C, H, W], "radii" [N], "visibility_filter",
+        "depth" [1, H, W] (inverse depth).
+    """
+    if features.ndim != 2 or features.shape[0] != pc.get_xyz.shape[0]:
+        raise ValueError("features must have shape [N, C] with N = number of Gaussians")
+    features = features.float()
+    if bg_feature is None:
+        bg_feature = torch.zeros(features.shape[1], device=features.device, dtype=features.dtype)
+    bg_feature = bg_feature.to(device=features.device, dtype=features.dtype).reshape(-1)
+    if bg_feature.numel() != features.shape[1]:
+        raise ValueError("bg_feature must have {} entries, got {}".format(features.shape[1], bg_feature.numel()))
+
+    def geo(t):
+        return t.detach() if detach_geometry else t
+
+    rasterizer = GaussianRasterizer(raster_settings=_raster_settings(
+        viewpoint_camera, pc, pipe, bg_feature, scaling_modifier))
+    scales, rotations, cov3D_precomp = None, None, None
+    if pipe.compute_cov3D_python:
+        cov3D_precomp = geo(pc.get_covariance(scaling_modifier))
+    else:
+        scales = geo(pc.get_scaling)
+        rotations = geo(pc.get_rotation)
+    # Screen-space gradients are only meaningful (for densification) when the
+    # geometry is trainable through this render.
+    means2D = torch.zeros_like(pc.get_xyz, requires_grad=not detach_geometry)
+
+    rendered, radii, invdepth = rasterizer.render_features(
+        means3D=geo(pc.get_xyz),
+        means2D=means2D,
+        features=features,
+        opacities=geo(pc.get_opacity),
+        scales=scales,
+        rotations=rotations,
+        cov3D_precomp=cov3D_precomp)
+    return {
+        "render": rendered,
+        "radii": radii,
+        "visibility_filter": (radii > 0).nonzero(),
+        "depth": invdepth,
+    }
+
+
+def render_semantic_coverage(viewpoint_camera, pc: GaussianModel, pipe, semantic: torch.Tensor,
+                             scaling_modifier=1.0, detach_geometry=True):
+    """Render the semantic sum S and the accumulated opacity A in one pass.
+
+    Two channels [semantic_i, 1] are composited over all contributors with a
+    zero background, so
+        S(p) = sum_i s_i alpha_i T_i      (semantic, background semantic = 0)
+        A(p) = sum_i     alpha_i T_i = 1 - T_final(p)   (coverage)
+    both from the same front-to-back weights.
+
+    Args:
+        semantic: [N] (or [N, 1]) per-Gaussian semantic value.
+        detach_geometry: default True, so the semantic loss trains only the
+            semantic values (as the top-K loss and RigEuler3DGS do).
+
+    Returns:
+        (S [H, W], A [H, W]); only S carries a gradient (to `semantic`).
+    """
+    semantic = semantic.reshape(-1, 1).float()
+    features = torch.cat([semantic, torch.ones_like(semantic)], dim=1)
+    out = render_feature_field(viewpoint_camera, pc, pipe, features,
+                               bg_feature=torch.zeros(2, device=semantic.device),
+                               scaling_modifier=scaling_modifier,
+                               detach_geometry=detach_geometry)["render"]
+    return out[0], out[1]
+
+
+def render(viewpoint_camera, pc: GaussianModel, pipe, bg_color: torch.Tensor,
+           scaling_modifier=1.0, separate_sh=False, override_color=None,
+           use_trained_exp=False, contrib=False, K=8):
+    """
+    Render the scene. 
+    
+    Background tensor (bg_color) must be on GPU!
+    With contrib=True the top-K contributor record (K most opaque Gaussians
+    per pixel, non-differentiable) is returned too; for a differentiable
+    full-contributor semantic render use render_semantic_coverage().
+    """
+    # Create zero tensor for screen-space points (for gradients)
+    screenspace_points = torch.zeros_like(pc.get_xyz, dtype=pc.get_xyz.dtype, requires_grad=True, device="cuda")
+    try:
+        screenspace_points.retain_grad()
+    except:
+        pass
+
+    # Setup rasterization configuration
+    raster_settings = _raster_settings(viewpoint_camera, pc, pipe, bg_color, scaling_modifier)
+
     rasterizer = GaussianRasterizer(raster_settings=raster_settings)
 
     means3D = pc.get_xyz
     means2D = screenspace_points
     opacity = pc.get_opacity
-
-    # TO DO: pass directly the semantic fiel dto render computing F[ch] += sem[collected_id[j]*CHANNELS + ch] * alpha * T;
-    sem = pc.get_sem
 
     # Covariance or scale/rotation
     scales, rotations, cov3D_precomp = None, None, None

@@ -51,6 +51,11 @@ class ModelParams(ParamGroup):
         self._model_path = ""
         self._images = "images"
         self._depths = ""
+        # Binary object masks (white = object) used as ground-truth RGB alpha.
+        # Empty = legacy RGB loss. When set, the RGB loss composites both the
+        # render and the target over the same random background each
+        # iteration (utils/rgb_masking.py). Independent of --mask_dir.
+        self.rgb_mask_dir = ""
         self._resolution = -1
         self._white_background = False
         self.train_test_exp = False
@@ -91,6 +96,13 @@ class OptimizationParams(ParamGroup):
         self.lambda_mask = 0.1  
         self.mask_weight_init = 0.01
         self.mask_weight_final = 1.0
+        # Semantic mask loss renderer (see utils/semantic_supervision.py):
+        #   "topk" -- top-K contributor record + Python compositing (published default)
+        #   "full" -- full-contributor CUDA feature rasterizer, exact front-to-back
+        self.semantic_render = "topk"
+        # Only for semantic_render="full": "coverage" (BCE on S/A weighted by A,
+        # as in RigEuler3DGS) or "none" (BCE on clamp(S)).
+        self.semantic_norm = "coverage"
         self.densification_interval = 100
         self.opacity_reset_interval = 3000
         self.densify_from_iter = 500
@@ -99,6 +111,8 @@ class OptimizationParams(ParamGroup):
         self.depth_l1_weight_init = 1.0
         self.depth_l1_weight_final = 0.01
         self.random_background = False
+        # Seed of the dedicated generator drawing the masked-RGB background.
+        self.rgb_bg_seed = 2026
         self.optimizer_type = "default"
         
         super().__init__(parser, "Optimization Parameters")

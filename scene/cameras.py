@@ -14,9 +14,8 @@ from torch import nn
 import numpy as np
 from utils.graphics_utils import getWorld2View2, getProjectionMatrix
 from utils.general_utils import PILtoTorch
+from utils.rgb_masking import find_mask_path
 import cv2
-import os
-import glob
 import imageio
 
 class Camera(nn.Module):
@@ -51,6 +50,14 @@ class Camera(nn.Module):
             self.alpha_mask = resized_image_rgb[3:4, ...].to(self.data_device)
         else:
             self.alpha_mask = torch.ones_like(resized_image_rgb[0:1, ...].to(self.data_device))
+
+        # Masked RGB training (utils/rgb_masking.py). Filled by loadCam only
+        # when --rgb_mask_dir is given. Kept separate from alpha_mask, which
+        # says which pixels COUNT; object_alpha says how much object COVERS a
+        # pixel.
+        self.object_alpha = None            # [1,H,W] coverage in [0,1], or None
+        self.object_rgb_premult = None      # [3,H,W] colour * coverage, or None
+        self.object_mask_path = None
 
         self.original_image = gt_image.clamp(0.0, 1.0).to(self.data_device)
         self.image_width = self.original_image.shape[2]
@@ -92,18 +99,7 @@ class Camera(nn.Module):
         self.has_valid_mask = False
 
         if mask_dir is not None:
-            base_name = os.path.splitext(self.image_name)[0]
-
-            exts = ["png", "jpg", "jpeg", "bmp", "tif", "tiff"]
-            exts += [e.upper() for e in exts]
-
-            mask_path = None
-            for ext in exts:
-                pattern = os.path.join(mask_dir, base_name + f".{ext}")
-                matches = glob.glob(pattern)
-                if matches:
-                    mask_path = matches[0]
-                    break
+            mask_path = find_mask_path(mask_dir, self.image_name)
 
             if mask_path is not None:
                 mask_img = imageio.imread(mask_path)

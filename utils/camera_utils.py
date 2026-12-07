@@ -10,6 +10,7 @@
 #
 
 from scene.cameras import Camera
+from utils.rgb_masking import resolve_rgb_mask_dir, attach_object_alpha
 import numpy as np
 from utils.graphics_utils import fov2focal
 from PIL import Image
@@ -55,7 +56,7 @@ def loadCam(args, id, cam_info, resolution_scale, is_nerf_synthetic, is_test_dat
         scale = float(global_down) * float(resolution_scale)
         resolution = (int(orig_w / scale), int(orig_h / scale))
 
-    return Camera(
+    cam = Camera(
         resolution,
         colmap_id=cam_info.uid,
         R=cam_info.R,
@@ -73,6 +74,12 @@ def loadCam(args, id, cam_info, resolution_scale, is_nerf_synthetic, is_test_dat
         is_test_view=cam_info.is_test,
         mask_dir=mask_dir  # <-- Pass mask_dir here
     )
+
+    # Object masks as ground-truth RGB alpha, only when --rgb_mask_dir is set.
+    rgb_mask_dir = resolve_rgb_mask_dir(getattr(args, "rgb_mask_dir", ""))
+    if rgb_mask_dir is not None:
+        attach_object_alpha(cam, image, cam_info.image_path, rgb_mask_dir, resolution)
+    return cam
 
 def cameraList_from_camInfos(cam_infos, resolution_scale, args, is_nerf_synthetic, is_test_dataset, mask_dir=None):
     camera_list = []
