@@ -1,294 +1,402 @@
 <!DOCTYPE html>
-<html>
-
+<html lang="en">
 <head>
-
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-
-<title>Fruit3DGS: Fruit Counting and Localization</title>
-
+<title>Fruit3DGS: Fruit-agnostic counting and localization with semantic 3D Gaussian Splatting</title>
+<meta name="description" content="Fruit3DGS: fruit-agnostic counting and 3D localization from unordered multi-view RGB images using semantic-guided 3D Gaussian Splatting and contrastive learning. Computers and Electronics in Agriculture 258 (2027) 112643.">
+<meta property="og:title" content="Fruit3DGS: Fruit-agnostic counting and localization">
+<meta property="og:description" content="Semantic-guided 3D Gaussian Splatting and contrastive learning for fruit counting and metric 3D localization. Computers and Electronics in Agriculture, 2027.">
+<meta property="og:type" content="article">
+<meta property="og:image" content="assets/images/web/Fruit3DGS_pipeline.webp">
+<meta name="citation_title" content="Fruit3DGS: Fruit-agnostic counting and localization leveraging semantic-guided 3D Gaussian Splatting and contrastive learning">
+<meta name="citation_author" content="Mara, Samuele">
+<meta name="citation_author" content="Moroncelli, Angelo">
+<meta name="citation_author" content="Maccarini, Marco">
+<meta name="citation_author" content="Roveda, Loris">
+<meta name="citation_journal_title" content="Computers and Electronics in Agriculture">
+<meta name="citation_volume" content="258">
+<meta name="citation_firstpage" content="112643">
+<meta name="citation_publication_date" content="2027">
+<meta name="citation_doi" content="10.1016/j.compag.2026.112643">
+<meta name="citation_pdf_url" content="assets/docs/Fruit3DGS_CEA_2027.pdf">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Source+Serif+4:opsz,wght@8..60,400;8..60,600&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="style.css">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&display=swap" rel="stylesheet">
-
 </head>
-
 <body>
 
-<div class="container">
-
-<h1>Fruit3DGS</h1>
-
-<h2 class="subtitle">
-A General Fruit Counting and Localization Framework Leveraging
-Semantic-Guided 3D Gaussian Splatting and Contrastive Learning
-</h2>
-
-<div class="authors">
-
-<b>Samuele Mara</b><sup>1,2</sup>,
-Angelo Moroncelli<sup>1,2</sup>,
-Marco Maccarini<sup>1,2</sup>,
-Loris Roveda<sup>1,3</sup>
-
-</div>
-
-<div class="affiliations">
-
-<sup>1</sup> IDSIA – Dalle Molle Institute for Artificial Intelligence, USI-SUPSI, Lugano, Switzerland<br>
-<sup>2</sup> Università della Svizzera Italiana (USI), Lugano, Switzerland<br>
-<sup>3</sup> Politecnico di Milano, Department of Mechanical Engineering, Italy
-
-</div>
-
-<div class="links">
-<!-- <a href="assets/datasets/main.pdf">📄 Paper</a> -->
-<a href="https://github.com/SamueleMara/Fruit_3DGS">💻 Code</a>
-<a href="assets/datasets/">📊 Dataset</a>
-</div>
-
-
-<figure class="figure-block">
-<img class="figure" src="assets/images/Fruit3DGS_visual_abastract.png">
-<figcaption class="figure-caption">
-Visual abstract of the Fruit3DGS framework.
-</figcaption>
-</figure>
-
-
-<section>
-
-<h3 class="section-title">Abstract</h3>
-
-<div class="abstract">
-
-<p>
-Fruit counting and localization are essential for yield estimation and robotic harvesting in modern orchards.
-Fruit3DGS introduces a semantic-guided 3D Gaussian Splatting framework combined with contrastive learning
-to reconstruct high-fidelity 3D models and extract individual fruit instances from unordered image collections.
-The framework produces semantically aware Gaussian primitives enriched with instance-discriminative embeddings,
-allowing robust clustering and accurate 3D localization for robotic harvesting tasks.
-</p>
-
-</div>
-
-</section>
-
-
-<section>
-
-<h3>Pipeline Overview</h3>
-
-<figure class="figure-block">
-<img class="figure" src="assets/images/Fruit3DGS_pipeline.png">
-<figcaption class="figure-caption">
-Overview of the Fruit3DGS pipeline: semantic lifting, contrastive embedding learning,
-and clustering of Gaussian primitives for instance localization.
-</figcaption>
-</figure>
-
-</section>
-
-
-<section>
-
-<h3>Semantic Training</h3>
-
-<figure class="figure-block">
-<img class="figure" src="assets/images/Fruit3DGS_semantic_training.png">
-<figcaption class="figure-caption">
-Semantic embedding training where Gaussian primitives learn foreground probabilities
-supervised by segmentation masks.
-</figcaption>
-</figure>
-
-</section>
-
-
-<section>
-
-<h3>Instance Embedding Training</h3>
-
-<figure class="figure-block">
-<img class="figure" src="assets/images/Fruit3DGS_instance_training.png">
-<figcaption class="figure-caption">
-Contrastive instance embedding learning using multi-view instance masks
-to enforce instance-consistent Gaussian embeddings.
-</figcaption>
-</figure>
-
-</section>
-
-
-<section>
-
-<h3>Instance Clustering</h3>
-
-<figure class="figure-block">
-<img class="figure" src="assets/images/Fruit3DGS_instance_clustering.png">
-<figcaption class="figure-caption">
-Embedding-augmented clustering of Gaussian primitives to recover fruit instances
-and compute 3D oriented bounding boxes.
-</figcaption>
-</figure>
-
-</section>
-
-
-<section>
-
-<h3>Fruit Counting Results</h3>
-
-<figure class="figure-block">
-<img class="figure" src="assets/images/Fruit3DGS_results.png">
-<figcaption class="figure-caption">
-Qualitative fruit counting results across multiple datasets including Lemons,
-Sunflowers, Multi-fruit, Tree01–Tree03, Fuji, and Brandenburg.
-</figcaption>
-</figure>
-
-</section>
-
-
-<section>
-
-<h3>Counting Results (Baseline Datasets)</h3>
-
-<table class="results-table">
-
-<tr>
-<th>Dataset</th>
-<th>FruitNeRF</th>
-<th>FruitLangGS</th>
-<th>Fruit3DGS HDBSCAN</th>
-<th>Fruit3DGS</th>
-<th>Ground Truth</th>
-</tr>
-
-<tr><td>Tree01</td><td>173</td><td><b>173</b></td><td>193</td><td>187</td><td>179</td></tr>
-<tr><td>Tree02</td><td><b>112</b></td><td>110</td><td>158</td><td>108</td><td>113</td></tr>
-<tr><td>Tree03</td><td>264</td><td><b>287</b></td><td>304</td><td>273</td><td>291</td></tr>
-<tr><td>Fuji-SfM</td><td>1459</td><td>1443</td><td>2795</td><td><b>1445</b></td><td>1455</td></tr>
-
-</table>
-
-</section>
-
-
-<section>
-
-<h3>Generalization Results</h3>
-
-<table class="results-table">
-
-<tr>
-<th>Dataset</th>
-<th>FruitNeRF</th>
-<th>Fruit3DGS HDBSCAN</th>
-<th>Fruit3DGS</th>
-<th>Ground Truth</th>
-</tr>
-
-<tr><td>Lemons</td><td>124</td><td>3</td><td><b>3</b></td><td>3</td></tr>
-<tr><td>Sunflowers</td><td>109</td><td>8</td><td><b>6</b></td><td>5</td></tr>
-<tr><td>Multi-Fruit</td><td>18</td><td>8</td><td><b>7</b></td><td>6</td></tr>
-<tr><td>Brandenburg</td><td>0</td><td>1199</td><td><b>2227</b></td><td>3293</td></tr>
-
-</table>
-
-</section>
-
-
-<section>
-
-<h3>Fruit Localization</h3>
-
-<figure class="figure-block">
-<img class="figure" src="assets/images/Fruit3DGS_results_localization.png">
-<figcaption class="figure-caption">
-Fruit localization results obtained using a Franka EMIKA Panda robot
-equipped with a RealSense D405 camera.
-</figcaption>
-</figure>
-
-</section>
-
-
-<section>
-
-<h3>Localization Accuracy</h3>
-
-<h4>Lemon Scene</h4>
-
-<table class="results-table">
-
-<tr>
-<th>Pipeline</th>
-<th>Mean Error (cm)</th>
-<th>Min Error (cm)</th>
-<th>Max Error (cm)</th>
-</tr>
-
-<tr>
-<td>FruitNeRF</td>
-<td>172.1</td>
-<td>164.3</td>
-<td>186.1</td>
-</tr>
-
-<tr>
-<td><b>Fruit3DGS</b></td>
-<td><b>6.4</b></td>
-<td><b>5.4</b></td>
-<td><b>7.4</b></td>
-</tr>
-
-</table>
-
-
-<h4>Multi-Fruit Scene</h4>
-
-<table class="results-table">
-
-<tr>
-<th>Pipeline</th>
-<th>Mean Error (cm)</th>
-<th>Min Error (cm)</th>
-<th>Max Error (cm)</th>
-</tr>
-
-<tr>
-<td>Fruit3DGS</td>
-<td><b>3.2</b></td>
-<td><b>2.2</b></td>
-<td><b>4.9</b></td>
-</tr>
-
-</table>
-
-</section>
-
-
-<!-- <section>
-
-<h3>Citation</h3>
-
-<pre class="citation">
-
-@article{mara2026fruit3dgs,
-title={Fruit3DGS: Fruit counting and localization using 3D Gaussian Splatting},
-author={Mara, Samuele and Moroncelli, Angelo and Maccarini, Marco and Roveda, Loris},
-journal={Computers and Electronics in Agriculture},
-year={2026}
-
-}
-
-</pre>
-
-</section> -->
-
-</div>
-
+<nav class="topnav" aria-label="Sections">
+  <div class="topnav-inner">
+    <a class="brand" href="#top">Fruit3DGS</a>
+    <div class="topnav-links">
+      <a href="#abstract">Abstract</a>
+      <a href="#method">Method</a>
+      <a href="#setup">Setup</a>
+      <a href="#results">Results</a>
+      <a href="#ablations">Ablations</a>
+      <a href="#limitations">Limitations</a>
+      <a href="#citation">Cite</a>
+    </div>
+  </div>
+</nav>
+
+<header class="hero" id="top">
+  <div class="container">
+    <p class="venue">Computers and Electronics in Agriculture &middot; Vol. 258 (2027) &middot; Article 112643<br>
+      <span class="venue-sub">Special issue &ldquo;Agricultural Robotics&rdquo; &middot; Open access (CC BY 4.0)</span></p>
+    <h1>Fruit3DGS</h1>
+    <p class="subtitle">Fruit-agnostic counting and localization leveraging semantic-guided 3D Gaussian Splatting and contrastive learning</p>
+
+    <p class="authors">
+      <span>Samuele Mara<sup>a,b,*</sup></span>
+      <span>Angelo Moroncelli<sup>a,b</sup></span>
+      <span>Marco Maccarini<sup>a,b</sup></span>
+      <span>Loris Roveda<sup>a,c</sup></span>
+    </p>
+    <p class="affiliations">
+      <sup>a</sup> Department of Innovative Technologies, SUPSI, Istituto Dalle Molle di Studi sull&rsquo;Intelligenza Artificiale (IDSIA), Lugano, Switzerland<br>
+      <sup>b</sup> Faculty of Informatics, Universit&agrave; della Svizzera italiana (USI), Lugano, Switzerland<br>
+      <sup>c</sup> Department of Mechanical Engineering, Politecnico di Milano, Milan, Italy<br>
+      <span class="corresponding"><sup>*</sup> Corresponding author</span>
+    </p>
+
+    <div class="buttons">
+      <a class="btn btn-primary" href="https://doi.org/10.1016/j.compag.2026.112643">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M14 3h7v7h-2V6.41l-9.29 9.3-1.42-1.42L17.59 5H14V3zM5 5h6v2H7v10h10v-4h2v6H5V5z"/></svg>
+        Article (DOI)</a>
+      <a class="btn" href="assets/docs/Fruit3DGS_CEA_2027.pdf">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 2h9l5 5v15H6V2zm8 1.5V8h4.5L14 3.5zM8 12v2h8v-2H8zm0 4v2h8v-2H8z"/></svg>
+        PDF</a>
+      <a class="btn" href="https://github.com/SamueleMara/Fruit3DGS">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 .5a11.5 11.5 0 0 0-3.64 22.41c.58.1.79-.25.79-.56v-2c-3.2.7-3.88-1.37-3.88-1.37-.52-1.33-1.28-1.69-1.28-1.69-1.04-.71.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.56-.29-5.24-1.28-5.24-5.69 0-1.26.45-2.29 1.19-3.1-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.17 1.18a11 11 0 0 1 5.77 0c2.2-1.49 3.17-1.18 3.17-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.84 1.19 3.1 0 4.42-2.69 5.39-5.25 5.68.41.36.78 1.06.78 2.14v3.17c0 .31.21.67.8.56A11.5 11.5 0 0 0 12 .5z"/></svg>
+        Code</a>
+      <!-- TODO: replace with the dataset link once available -->
+      <span class="btn btn-disabled" aria-disabled="true" title="Dataset link coming soon">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 2C7 2 3 3.8 3 6v12c0 2.2 4 4 9 4s9-1.8 9-4V6c0-2.2-4-4-9-4zm0 2c4.4 0 7 1.4 7 2s-2.6 2-7 2-7-1.4-7-2 2.6-2 7-2zM5 9.2C6.7 10 9.2 10.5 12 10.5s5.3-.5 7-1.3V12c0 .6-2.6 2-7 2s-7-1.4-7-2V9.2zm0 6C6.7 16 9.2 16.5 12 16.5s5.3-.5 7-1.3V18c0 .6-2.6 2-7 2s-7-1.4-7-2v-2.8z"/></svg>
+        Dataset <span class="soon">coming soon</span></span>
+      <a class="btn" href="#citation">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 17h3l2-4V7H5v6h3l-2 4zm8 0h3l2-4V7h-6v6h3l-2 4z"/></svg>
+        BibTeX</a>
+    </div>
+  </div>
+</header>
+
+<main class="container">
+
+  <section class="tldr" aria-label="Key results">
+    <div class="stat"><strong>4.74&nbsp;cm</strong><span>average scene-level localization error over 8 scenes</span></div>
+    <div class="stat"><strong>44.2%</strong><span>lower error than the strongest baseline (FruitNeRF++&nbsp;features + HDBSCAN, 8.49&nbsp;cm)</span></div>
+    <div class="stat"><strong>7 / 8</strong><span>localization scenes with the lowest mean error</span></div>
+    <div class="stat"><strong>14</strong><span>counting datasets, from apple orchards to non-apple and mixed-fruit scenes</span></div>
+  </section>
+
+  <figure class="figure wide">
+    <a href="assets/images/Fruit3DGS_pipeline.png"><img src="assets/images/web/Fruit3DGS_pipeline.webp" width="2000" height="529" alt="Fruit3DGS pipeline: dataset acquisition, mask and SfM data preparation, semantic embedding, instance embedding, instance clustering and oriented bounding boxes"></a>
+    <figcaption><b>Fig. 1.</b> Overview of the Fruit3DGS pipeline: starting from unposed, unsorted RGB images (1), language-guided semantic masks (2.a) and mask instances (2.b) are extracted from 2D views and used together with Structure-from-Motion initialization (3) to train a semantically enriched 3D Gaussian Splatting model (4). Gaussian primitives are then enriched with instance-discriminative embeddings (5) and grouped through instance-aware clustering (6), from which 3D oriented bounding boxes (OBBs) (7) and final fruit instances are obtained.</figcaption>
+  </figure>
+
+  <section id="abstract">
+    <h2>Abstract</h2>
+    <div class="prose">
+      <p>Fruit counting and localization are essential for yield estimation, crop monitoring, and robotic harvesting. We introduce Fruit3DGS, a fruit-agnostic framework that combines semantic-guided 3D Gaussian Splatting with contrastive instance learning to reconstruct, count, and localize fruits from unordered multi-view RGB images. Existing semantic radiance-field approaches often rely on fruit-specific clustering parameters, predefined size priors, or geometric templates, which limits their transfer across different fruit categories and acquisition conditions.</p>
+      <p>To reduce this dependency, Fruit3DGS augments each Gaussian primitive with a semantic coefficient and a contrastive instance embedding. Prompt-driven binary and instance masks predicted by vision foundation models provide the supervision required to learn foreground semantics and view-consistent fruit identities directly in the 3D representation. Foreground Gaussians are subsequently grouped through a seeded microcluster-merge procedure operating on an embedding-augmented <i>k</i>-nearest-neighbor graph, with its hyperparameters selected automatically through Bayesian optimization. The resulting clusters provide individual fruit instances, predicted counts, and oriented bounding boxes for metric 3D localization without requiring fruit-size templates.</p>
+      <p>We evaluate Fruit3DGS on 14 counting datasets and eight scenes with ground-truth 3D fruit positions. The method remains competitive on established apple-counting benchmarks and transfers more reliably than the original FruitNeRF pipeline to the evaluated non-apple and mixed-fruit scenes. Across the eight localization scenes, Fruit3DGS achieves the lowest mean localization error on seven scenes and an average scene-level mean error of 4.74&nbsp;cm, compared with 30.29&nbsp;cm for original FruitNeRF, 56.13&nbsp;cm for FruitNeRF with an HDBSCAN backend, and 8.49&nbsp;cm for FruitNeRF++ features clustered with HDBSCAN. This corresponds to a 44.2% reduction in average localization error relative to the strongest competing baseline, FruitNeRF++&ndash;HDBSCAN. The results demonstrate that combining semantic-guided Gaussian splatting with contrastive embedding learning enables accurate, fruit-agnostic 3D reconstruction and reliable instance-level perception, while retaining the real-time rendering capability of the optimized 3DGS representation for agricultural robotics and precision-farming applications.</p>
+    </div>
+  </section>
+
+  <section id="contributions">
+    <h2>Contributions</h2>
+    <ol class="contrib">
+      <li><b>Semantic + contrastive Gaussians.</b> A semantic-guided 3DGS representation with a contrastive per-Gaussian instance field that separates fruit instances without category-specific shape templates or predefined fruit sizes.</li>
+      <li><b>Automatic instance clustering.</b> A seeded microcluster-merge procedure on an embedding-augmented neighborhood graph, with its hyperparameters selected by Bayesian optimization.</li>
+      <li><b>Controlled evaluation.</b> 14 counting datasets and eight localization scenes, compared against original FruitNeRF, an automatic FruitNeRF&ndash;HDBSCAN backend, FruitNeRF++ features clustered with HDBSCAN, and a representative contrastive Gaussian baseline.</li>
+      <li><b>Robotic localization.</b> Centimeter-level localization with a Franka Emika Panda, keeping the offline reconstruction and instance-extraction stages separate from the real-time rendering capability of the optimized 3DGS representation.</li>
+    </ol>
+  </section>
+
+  <section id="method">
+    <h2>Method</h2>
+    <div class="steps">
+      <div class="step"><span class="step-n">1</span><h3>Data preparation</h3><p>Unposed RGB frames are registered with COLMAP. Grounded SAM&nbsp;2 (GroundingDINO + SAM&nbsp;2) turns a text prompt such as &ldquo;lemons&rdquo; or &ldquo;apples&rdquo; into per-view binary foreground masks and fruit instance masks.</p></div>
+      <div class="step"><span class="step-n">2</span><h3>Semantic embedding</h3><p>Each Gaussian gets a learnable semantic logit, rendered with the same compositing weights as RGB and supervised with binary cross-entropy against the foreground masks. Gaussians with foreground probability &ge; 0.5 are kept.</p></div>
+      <div class="step"><span class="step-n">3</span><h3>Instance embedding</h3><p>A per-Gaussian embedding is trained with an InfoNCE pixel loss, semantic-gated <i>k</i>NN smoothness, appearance coupling and centroid attraction, so that Gaussians of the same fruit share an identity across views.</p></div>
+      <div class="step"><span class="step-n">4</span><h3>Clustering &amp; OBBs</h3><p>Seeded microclusters on an embedding-augmented <i>k</i>NN graph are merged by IoU. Bayesian optimization selects the microcluster size and IoU threshold; each instance is exported as a 3D oriented bounding box.</p></div>
+    </div>
+
+    <details class="figure-details" open>
+      <summary>Semantic training</summary>
+      <figure class="figure">
+        <a href="assets/images/Fruit3DGS_semantic_training.png"><img src="assets/images/web/Fruit3DGS_semantic_training.webp" width="2000" height="636" loading="lazy" alt="Semantic training diagram: per-Gaussian semantic logits rendered by the modified rasterizer and supervised by binary masks alongside the photometric loss"></a>
+        <figcaption><b>Fig. 2.</b> Semantic training in Fruit3DGS. Per-Gaussian semantic logits are converted to foreground probabilities and rendered with the same final compositing weights used by the RGB rasterizer. The rendered foreground map is supervised by binary cross-entropy and optimized jointly with the photometric objective.</figcaption>
+      </figure>
+    </details>
+    <details class="figure-details" open>
+      <summary>Instance embedding training</summary>
+      <figure class="figure">
+        <a href="assets/images/Fruit3DGS_instance_training.png"><img src="assets/images/web/Fruit3DGS_instance_training.webp" width="2000" height="719" loading="lazy" alt="Instance embedding training diagram with contrastive pixel and centroid sampling, smoothness and appearance losses on frozen pre-trained Gaussians"></a>
+        <figcaption><b>Fig. 3.</b> Instance embedding training. Gaussian primitives are extended with learnable embeddings and optimized via a contrastive objective. Instance consistency is enforced through an InfoNCE loss, regularized by semantic-gated smoothness, appearance coupling and centroid attraction.</figcaption>
+      </figure>
+    </details>
+    <details class="figure-details" open>
+      <summary>Instance clustering</summary>
+      <figure class="figure">
+        <a href="assets/images/Fruit3DGS_instance_clustering.png"><img src="assets/images/web/Fruit3DGS_instance_clustering.webp" width="2000" height="619" loading="lazy" alt="Instance clustering diagram: kNN distance graph, microcluster seeds, IoU merging inside a Bayesian optimization loop, and oriented bounding box estimation"></a>
+        <figcaption><b>Fig. 4.</b> Instance clustering. Foreground Gaussians are clustered on an embedding-augmented <i>k</i>NN graph. Candidate partitions from the seeded microcluster-merge procedure are scored with a semantic-weighted clustering score; Bayesian optimization selects the hyperparameters, yielding a discrete Gaussian labeling and 3D OBB estimation for localization.</figcaption>
+      </figure>
+    </details>
+  </section>
+
+  <section id="setup">
+    <h2>Experimental setup</h2>
+    <div class="split">
+      <div class="prose">
+        <p><b>Counting</b> is evaluated on 14 datasets: Tree01&ndash;03 (FruitNeRF-Real), Fuji-SfM, Brandenburg (AppleGrowthVision), Lemons, Sunflowers, Multi-Fruit, Apricot, Avocado, Mango, Multi-Fruit&nbsp;2, Multi-Fruit&nbsp;3 and Peach. Counts are compared with the aggregate ground-truth count of each dataset.</p>
+        <p><b>Localization</b> is evaluated on eight scenes with 28 ground-truth fruit targets, acquired with an Intel RealSense D405 on the end effector of a Franka Emika Panda. Ground-truth positions are recorded by manually placing the end effector at each fruit. Predicted OBB centers are matched one-to-one to ground truth with the Hungarian algorithm, and the Euclidean errors are reported without an acceptance threshold.</p>
+        <p class="muted">Training and inference: Intel Xeon w5-2465X, NVIDIA GeForce RTX 5090 (32&nbsp;GB). Reconstruction, semantic and instance training, clustering and OBB extraction run offline; &ldquo;real-time&rdquo; refers only to rendering the optimized model.</p>
+      </div>
+      <figure class="figure">
+        <img src="assets/images/paper/fig05_robot_setup.jpg" width="951" height="951" loading="lazy" alt="Franka Emika Panda arm with an end-effector camera next to a potted tree carrying lemons">
+        <figcaption><b>Fig. 5.</b> Robotic acquisition and localization setup. A Franka Emika Panda carries an end-effector-mounted Intel RealSense D405 camera and acquires multi-view RGB images around the plant.</figcaption>
+      </figure>
+    </div>
+
+    <div class="table-wrap" role="region" aria-label="Localization dataset composition" tabindex="0">
+      <table class="results compact">
+        <caption><b>Table 4.</b> Composition of the eight localization scenes. All fruits are real except the lemons, which are realistic plastic replicas.</caption>
+        <thead><tr><th scope="col">Scene</th><th scope="col">Fruits</th><th scope="col" class="left">Fruit type(s)</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Apricot</th><td>2</td><td class="left">2 apricots</td></tr>
+          <tr><th scope="row">Avocado</th><td>2</td><td class="left">2 avocados</td></tr>
+          <tr><th scope="row">Mango</th><td>2</td><td class="left">2 mangoes</td></tr>
+          <tr><th scope="row">Multi-Fruit 2</th><td>8</td><td class="left">5 lemon replicas, 2 apricots, 1 peach</td></tr>
+          <tr><th scope="row">Multi-Fruit 3</th><td>4</td><td class="left">2 mangoes, 2 avocados</td></tr>
+          <tr><th scope="row">Peach</th><td>1</td><td class="left">1 peach</td></tr>
+          <tr><th scope="row">Lemons</th><td>3</td><td class="left">3 lemon replicas</td></tr>
+          <tr><th scope="row">Multi-Fruit</th><td>6</td><td class="left">3 lemon replicas, 2 apples, one grape</td></tr>
+        </tbody>
+        <tfoot><tr><th scope="row">Total</th><td>28</td><td class="left">&ndash;</td></tr></tfoot>
+      </table>
+    </div>
+  </section>
+
+  <section id="results">
+    <h2>Results</h2>
+
+    <h3>Qualitative counting results</h3>
+    <figure class="figure wide">
+      <a href="assets/images/Fruit3DGS_results.png"><img src="assets/images/web/Fruit3DGS_results.webp" width="2000" height="1244" loading="lazy" alt="Grid of rendered RGB, semantic field, cluster labels, extracted instances and cluster centers for eight datasets"></a>
+      <figcaption><b>Fig. 6.</b> Qualitative fruit-counting results. From top to bottom: rendered RGB reconstruction, rendered semantic field, rendered cluster labels, extracted fruit instances, and estimated cluster centers. Columns: Lemons, Sunflowers, Multi-Fruit, Tree01, Tree02, Tree03, Fuji-SfM and Brandenburg; the text prompt is shown at the bottom.</figcaption>
+    </figure>
+
+    <h3>Fruit counting</h3>
+    <p class="lead">Fruit3DGS recovers the exact count in seven of the eight localization scenes and is within one fruit on Multi-Fruit and Sunflowers. On the apple benchmarks it stays competitive with FruitNeRF. On Brandenburg it predicts 2,227 fruits against 3,293, the best of the evaluated methods but still a clear undercount (see <a href="#limitations">limitations</a>).</p>
+    <div class="table-wrap" role="region" aria-label="Fruit counting results" tabindex="0">
+      <table class="results" id="table-counting">
+        <caption><b>Table 3.</b> Predicted fruit counts on all 14 datasets. <b>Bold</b>: prediction with the lowest absolute count error. HDBSCAN-based results are the best values from manual scene-specific tuning; Fruit3DGS selects its hyperparameters automatically. &ldquo;&ndash;&rdquo;: FruitNeRF++&ndash;HDBSCAN produced no valid count.</caption>
+        <thead>
+          <tr><th scope="col">Dataset</th><th scope="col">GT</th><th scope="col">FruitNeRF<br><span class="sub">original</span></th><th scope="col">FruitNeRF<br><span class="sub">HDBSCAN</span></th><th scope="col">FruitNeRF++<br><span class="sub">HDBSCAN</span></th><th scope="col" class="ours">Fruit3DGS<br><span class="sub">ours</span></th></tr>
+        </thead>
+        <tbody>
+          <tr class="group"><th colspan="6" scope="colgroup">Apple benchmarks</th></tr>
+          <tr><th scope="row">Tree01</th><td class="gt">179</td><td class="best">173</td><td>0</td><td class="best">173</td><td class="ours">187</td></tr>
+          <tr><th scope="row">Tree02</th><td class="gt">113</td><td class="best">112</td><td>0</td><td>116</td><td class="ours">108</td></tr>
+          <tr><th scope="row">Tree03</th><td class="gt">291</td><td>264</td><td>0</td><td>123</td><td class="ours best">273</td></tr>
+          <tr><th scope="row">Fuji-SfM</th><td class="gt">1455</td><td class="best">1459</td><td>0</td><td>0</td><td class="ours">1445</td></tr>
+          <tr><th scope="row">Brandenburg</th><td class="gt">3293</td><td>0</td><td>85</td><td>&ndash;</td><td class="ours best">2227</td></tr>
+          <tr class="group"><th colspan="6" scope="colgroup">Non-apple &amp; mixed scenes</th></tr>
+          <tr><th scope="row">Lemons</th><td class="gt">3</td><td>124</td><td>7</td><td>8</td><td class="ours best">3</td></tr>
+          <tr><th scope="row">Sunflowers</th><td class="gt">5</td><td>109</td><td>0</td><td>&ndash;</td><td class="ours best">6</td></tr>
+          <tr><th scope="row">Multi-Fruit</th><td class="gt">6</td><td>18</td><td>31</td><td>11</td><td class="ours best">7</td></tr>
+          <tr><th scope="row">Apricot</th><td class="gt">2</td><td>36</td><td>3</td><td>4</td><td class="ours best">2</td></tr>
+          <tr><th scope="row">Avocado</th><td class="gt">2</td><td>198</td><td>39</td><td>3</td><td class="ours best">2</td></tr>
+          <tr><th scope="row">Mango</th><td class="gt">2</td><td>81</td><td>8</td><td class="best">2</td><td class="ours best">2</td></tr>
+          <tr><th scope="row">Multi-Fruit 2</th><td class="gt">8</td><td>66</td><td>17</td><td>9</td><td class="ours best">8</td></tr>
+          <tr><th scope="row">Multi-Fruit 3</th><td class="gt">4</td><td>42</td><td class="best">4</td><td class="best">4</td><td class="ours best">4</td></tr>
+          <tr><th scope="row">Peach</th><td class="gt">1</td><td>81</td><td>4</td><td>3</td><td class="ours best">1</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="note">Published counts on the four established apple benchmarks (Table 2 of the article) for FruitLangGS: Tree01 173, Tree02 110, Tree03 287, Fuji-SfM 1443. Native FruitNeRF++ results are omitted because its original clustering stage did not consistently produce valid fruit-instance partitions.</p>
+
+    <h3>Metric 3D localization</h3>
+    <p class="lead">All methods use the same OBB-center representation and one-to-one Hungarian assignment. Fruit3DGS has the lowest mean error in seven of eight scenes (FruitNeRF++&ndash;HDBSCAN is best on Mango: 3.35 vs 3.80&nbsp;cm), with a scene-level average of 4.74&nbsp;cm (95% CI over scenes: [3.18, 6.30]&nbsp;cm).</p>
+
+    <div class="bars" role="img" aria-label="Average scene-level mean localization error: FruitNeRF+HDBSCAN 56.13 cm, FruitNeRF original 30.29 cm, FruitNeRF++ features + HDBSCAN 8.49 cm, Fruit3DGS 4.74 cm">
+      <div class="bar-row"><span class="bar-label">FruitNeRF + HDBSCAN</span><span class="bar-track"><span class="bar" style="--v:56.13"></span></span><span class="bar-val">56.13&nbsp;cm</span></div>
+      <div class="bar-row"><span class="bar-label">FruitNeRF (original)</span><span class="bar-track"><span class="bar" style="--v:30.29"></span></span><span class="bar-val">30.29&nbsp;cm</span></div>
+      <div class="bar-row"><span class="bar-label">FruitNeRF++ feat. + HDBSCAN</span><span class="bar-track"><span class="bar" style="--v:8.49"></span></span><span class="bar-val">8.49&nbsp;cm</span></div>
+      <div class="bar-row ours"><span class="bar-label">Fruit3DGS (ours)</span><span class="bar-track"><span class="bar" style="--v:4.74"></span></span><span class="bar-val">4.74&nbsp;cm</span></div>
+      <p class="bars-caption">Unweighted mean of the eight scene-level mean errors (lower is better).</p>
+    </div>
+
+    <div class="table-wrap" role="region" aria-label="Per-scene localization errors" tabindex="0">
+      <table class="results" id="table-localization">
+        <caption><b>Table 5.</b> Per-scene localization error (cm), mean &plusmn; sample standard deviation over matched fruits. <b>Bold</b>: lowest mean per scene. Standard deviations describe variability among fruits within a scene, not run-to-run variability; Peach has a single fruit, so its 0.00 is by convention. HDBSCAN-based values are the best results from manual scene-specific tuning.</caption>
+        <thead>
+          <tr><th scope="col">Scene</th><th scope="col">FruitNeRF<br><span class="sub">original</span></th><th scope="col">FruitNeRF<br><span class="sub">HDBSCAN</span></th><th scope="col">FruitNeRF++<br><span class="sub">HDBSCAN</span></th><th scope="col" class="ours">Fruit3DGS<br><span class="sub">ours</span></th></tr>
+        </thead>
+        <tbody>
+          <tr><th scope="row">Apricot</th><td>25.96 &plusmn; 3.50</td><td>66.46 &plusmn; 12.15</td><td>5.10 &plusmn; 3.61</td><td class="ours best">1.68 &plusmn; 0.58</td></tr>
+          <tr><th scope="row">Avocado</th><td>21.86 &plusmn; 6.74</td><td>24.47 &plusmn; 3.12</td><td>16.97 &plusmn; 8.11</td><td class="ours best">7.47 &plusmn; 1.13</td></tr>
+          <tr><th scope="row">Mango</th><td>40.02 &plusmn; 3.64</td><td>63.23 &plusmn; 0.35</td><td class="best">3.35 &plusmn; 0.38</td><td class="ours">3.80 &plusmn; 0.15</td></tr>
+          <tr><th scope="row">Multi-Fruit 2</th><td>23.57 &plusmn; 10.25</td><td>54.11 &plusmn; 9.49</td><td>10.42 &plusmn; 15.40</td><td class="ours best">6.04 &plusmn; 1.68</td></tr>
+          <tr><th scope="row">Multi-Fruit 3</th><td>24.28 &plusmn; 11.30</td><td>60.86 &plusmn; 8.72</td><td>9.99 &plusmn; 4.19</td><td class="ours best">4.10 &plusmn; 1.32</td></tr>
+          <tr><th scope="row">Peach</th><td>24.26 &plusmn; 0.00</td><td>53.18 &plusmn; 0.00</td><td>5.16 &plusmn; 0.00</td><td class="ours best">5.00 &plusmn; 0.00</td></tr>
+          <tr><th scope="row">Lemons</th><td>52.94 &plusmn; 7.02</td><td>66.92 &plusmn; 1.75</td><td>8.31 &plusmn; 3.94</td><td class="ours best">6.40 &plusmn; 1.03</td></tr>
+          <tr><th scope="row">Multi-Fruit</th><td>29.40 &plusmn; 5.42</td><td>59.80 &plusmn; 12.47</td><td>8.65 &plusmn; 7.76</td><td class="ours best">3.41 &plusmn; 1.44</td></tr>
+        </tbody>
+        <tfoot>
+          <tr><th scope="row">Scene average</th><td>30.29</td><td>56.13</td><td>8.49</td><td class="ours best">4.74</td></tr>
+        </tfoot>
+      </table>
+    </div>
+    <p class="note">From the mean and standard deviation per scene, the largest individual Fruit3DGS error is bounded above by 10.20&nbsp;cm (Multi-Fruit&nbsp;2), while the smallest individual FruitNeRF&ndash;HDBSCAN error is bounded below by 22.26&nbsp;cm (Avocado). An 11&nbsp;cm acceptance threshold would therefore keep all 28 Fruit3DGS matches and reject all 28 FruitNeRF&ndash;HDBSCAN matches.</p>
+  </section>
+
+  <section id="ablations">
+    <h2>Ablation studies</h2>
+    <p class="lead">Ground-truth 3D positions are not available for all 14 counting datasets, so the ablations compare predicted counts with the ground-truth count of each scene. Bars use a symmetric-log scale; black markers show ground truth.</p>
+
+    <div class="tabs" data-tabs>
+      <div class="tablist" role="tablist" aria-label="Ablation figures">
+        <button role="tab" id="tab-dbscan" aria-controls="panel-dbscan" aria-selected="true">Embeddings vs. geometry</button>
+        <button role="tab" id="tab-cgc" aria-controls="panel-cgc" aria-selected="false" tabindex="-1">vs. Contrastive Gaussian Clustering</button>
+        <button role="tab" id="tab-hdbscan" aria-controls="panel-hdbscan" aria-selected="false" tabindex="-1">Clustering parameters</button>
+      </div>
+      <div role="tabpanel" id="panel-dbscan" aria-labelledby="tab-dbscan" class="tabpanel">
+        <p>Direct Euclidean DBSCAN on the semantic-foreground Gaussian centers can approach the ground truth when its parameters are tuned for each scene, but a single shared configuration deviates strongly (e.g. 83 fruits on Avocado and 74 on Mango, where GT is 2). Geometric proximity alone is not a stable basis for fruit-agnostic instance separation.</p>
+        <figure class="figure narrow">
+          <a href="assets/images/paper/fig07_ablation_dbscan.jpg"><img src="assets/images/paper/fig07_ablation_dbscan.jpg" width="1600" height="1736" loading="lazy" alt="Bar chart comparing Fruit3DGS counts with best and common DBSCAN on apple benchmarks and localization datasets"></a>
+          <figcaption><b>Fig. 7.</b> Fruit3DGS vs. direct geometric DBSCAN on semantic-foreground Gaussian positions, with scene-specific best parameters or one configuration shared across scenes.</figcaption>
+        </figure>
+      </div>
+      <div role="tabpanel" id="panel-cgc" aria-labelledby="tab-cgc" class="tabpanel" hidden>
+        <p>Contrastive Gaussian Clustering embeddings are passed through the same downstream clustering and Bayesian optimization. They often over-segment (e.g. 5,520 on Tree01, 8,068 on Sunflowers) or produce no valid count, while Fruit3DGS embeddings stay closer to the ground truth.</p>
+        <figure class="figure narrow">
+          <a href="assets/images/paper/fig08_ablation_cgc.jpg"><img src="assets/images/paper/fig08_ablation_cgc.jpg" width="1600" height="1736" loading="lazy" alt="Bar chart comparing Fruit3DGS counts with CGC plus Bayesian optimization"></a>
+          <figcaption><b>Fig. 8.</b> Fruit3DGS vs. Contrastive Gaussian Clustering (CGC), both with the same downstream clustering and Bayesian optimization; n/a marks unavailable results.</figcaption>
+        </figure>
+      </div>
+      <div role="tabpanel" id="panel-hdbscan" aria-labelledby="tab-hdbscan" class="tabpanel" hidden>
+        <p>On the same embedding-augmented representation, manually tuned per-scene HDBSCAN is competitive on several datasets, but one shared configuration deviates strongly in several scenes. The BO-guided Fruit3DGS clustering is more stable across scene size, fruit density and embedding distribution without per-scene tuning.</p>
+        <figure class="figure narrow">
+          <a href="assets/images/paper/fig09_ablation_hdbscan.jpg"><img src="assets/images/paper/fig09_ablation_hdbscan.jpg" width="1600" height="1736" loading="lazy" alt="Bar chart comparing Fruit3DGS counts with best and common HDBSCAN parameters"></a>
+          <figcaption><b>Fig. 9.</b> BO-guided Fruit3DGS clustering vs. direct HDBSCAN on the same embedding-augmented representation, with per-scene best parameters or one shared configuration.</figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <h3>Computational overhead</h3>
+    <p class="lead">Compared with vanilla 3DGS on the same hardware, Fruit3DGS adds offline training cost for semantic supervision, instance-embedding optimization and clustering (e.g. 1,722&nbsp;s vs 859&nbsp;s of training on Tree01). After optimization, rendering performance remains close to vanilla 3DGS, because Fruit3DGS keeps the same explicit Gaussian representation and rasterization.</p>
+    <div class="grid-2">
+      <figure class="figure">
+        <a href="assets/images/paper/fig10_training_resources.jpg"><img src="assets/images/paper/fig10_training_resources.jpg" width="1250" height="1967" loading="lazy" alt="Horizontal bar charts of training wall time and peak GPU memory, Fruit3DGS vs vanilla 3DGS"></a>
+        <figcaption><b>Fig. 10.</b> Training resources: wall-clock optimization time and peak GPU memory, Fruit3DGS vs. vanilla 3DGS.</figcaption>
+      </figure>
+      <figure class="figure">
+        <a href="assets/images/paper/fig11_rendering_resources.jpg"><img src="assets/images/paper/fig11_rendering_resources.jpg" width="1250" height="1970" loading="lazy" alt="Horizontal bar charts of rendering time per image and peak GPU memory, Fruit3DGS vs vanilla 3DGS"></a>
+        <figcaption><b>Fig. 11.</b> Rendering resources after offline optimization: time per image and peak GPU memory.</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="limitations">
+    <h2>Limitations</h2>
+    <div class="prose">
+      <ul class="limits">
+        <li><b>Offline processing.</b> Semantic and instance-embedding optimization, clustering and Bayesian optimization increase training time; the pipeline is better suited to offline reconstruction than to real-time deployment.</li>
+        <li><b>2D mask quality.</b> False-negative masks weaken semantic support and fragment clusters; false positives create spurious semantic Gaussians that can become extra fruit instances.</li>
+        <li><b>Multi-view geometry.</b> Pose errors and manually merged SfM reconstructions (Tree02, Tree03, Fuji-SfM, Brandenburg) can introduce duplicated or displaced geometry.</li>
+        <li><b>Image quality and scene dynamics.</b> Exposure changes, motion blur, wind, dense fruit clusters and occlusion degrade reconstruction and can merge or split instances. Brandenburg combines several of these conditions, and its count remains a considerable undercount.</li>
+        <li><b>Evaluation protocol.</b> Localization uses unconstrained one-to-one matching with continuous errors. The appropriate acceptance tolerance depends on fruit size, the gripper and the application.</li>
+      </ul>
+    </div>
+    <div class="gallery">
+      <figure class="figure">
+        <a href="assets/images/paper/fig12_brandenburg_alignment.jpg"><img src="assets/images/paper/fig12_brandenburg_alignment.jpg" width="1250" height="1020" loading="lazy" alt="Two single-sided SfM reconstructions of a plant row and the merged model"></a>
+        <figcaption><b>Fig. 12.</b> Manual rigid alignment of the two single-sided Brandenburg SfM reconstructions (a, b) into the merged model (c).</figcaption>
+      </figure>
+      <figure class="figure">
+        <a href="assets/images/paper/fig13_brandenburg_conditions.jpg"><img src="assets/images/paper/fig13_brandenburg_conditions.jpg" width="1400" height="731" loading="lazy" alt="Three orchard photos showing overexposure, underexposure and motion blur"></a>
+        <figcaption><b>Fig. 13.</b> Challenging Brandenburg images: (a) overexposure, (b) underexposure, (c) motion blur.</figcaption>
+      </figure>
+      <figure class="figure">
+        <a href="assets/images/paper/fig14_brandenburg_degradation.jpg"><img src="assets/images/paper/fig14_brandenburg_degradation.jpg" width="1500" height="784" loading="lazy" alt="Degraded 3DGS renderings caused by exposure variation and motion blur"></a>
+        <figcaption><b>Fig. 14.</b> Resulting degradation of the reconstructed 3DGS model in Brandenburg.</figcaption>
+      </figure>
+      <figure class="figure">
+        <a href="assets/images/paper/fig15_segmentation_errors.jpg"><img src="assets/images/paper/fig15_segmentation_errors.jpg" width="1500" height="470" loading="lazy" alt="Masks, images and semantic fields illustrating a false-negative and a false-positive segmentation"></a>
+        <figcaption><b>Fig. 15.</b> 2D segmentation errors propagating into the semantic field: (a) false negative (red), (b) false positives (blue).</figcaption>
+      </figure>
+    </div>
+  </section>
+
+  <section id="citation">
+    <h2>Citation</h2>
+    <div class="cite-box">
+      <button class="copy-btn" type="button" data-copy="bibtex">Copy</button>
+      <pre id="bibtex"><code>@article{mara2027fruit3dgs,
+  title   = {{Fruit3DGS}: Fruit-agnostic counting and localization leveraging
+             semantic-guided {3D} {Gaussian} Splatting and contrastive learning},
+  author  = {Mara, Samuele and Moroncelli, Angelo and
+             Maccarini, Marco and Roveda, Loris},
+  journal = {Computers and Electronics in Agriculture},
+  volume  = {258},
+  pages   = {112643},
+  year    = {2027},
+  doi     = {10.1016/j.compag.2026.112643},
+  url     = {https://doi.org/10.1016/j.compag.2026.112643}
+}</code></pre>
+    </div>
+  </section>
+
+  <section id="acknowledgments">
+    <h2>Acknowledgments</h2>
+    <div class="prose">
+      <p>This research was funded by the Swiss National Science Foundation (SNSF) through the project &ldquo;VR-HRC: Virtual Reality-based Multi-Human-Multi-Robot Collaboration in Industrial Environments&rdquo; (grant number 235540), and supported by the European Union&rsquo;s Horizon Europe research and innovation programme through the European Innovation Council (EIC), under the PHYS-EXO project (Grant Agreement No. 101326967).</p>
+    </div>
+  </section>
+</main>
+
+<footer class="footer">
+  <div class="container">
+    <p>&copy; 2026 The Authors. Article published by Elsevier B.V. under the <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a> license. Figures and tables on this page are reproduced from the article.</p>
+  </div>
+</footer>
+
+<script>
+  // Copy BibTeX
+  document.querySelectorAll('[data-copy]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      var text = document.getElementById(btn.dataset.copy).innerText;
+      navigator.clipboard.writeText(text).then(function () {
+        btn.textContent = 'Copied';
+        setTimeout(function () { btn.textContent = 'Copy'; }, 1500);
+      });
+    });
+  });
+  // Accessible tabs
+  document.querySelectorAll('[data-tabs]').forEach(function (root) {
+    var tabs = Array.prototype.slice.call(root.querySelectorAll('[role="tab"]'));
+    function select(tab) {
+      tabs.forEach(function (t) {
+        var on = t === tab;
+        t.setAttribute('aria-selected', on);
+        t.tabIndex = on ? 0 : -1;
+        document.getElementById(t.getAttribute('aria-controls')).hidden = !on;
+      });
+      tab.focus();
+    }
+    tabs.forEach(function (tab, i) {
+      tab.addEventListener('click', function () { select(tab); });
+      tab.addEventListener('keydown', function (e) {
+        if (e.key === 'ArrowRight') select(tabs[(i + 1) % tabs.length]);
+        if (e.key === 'ArrowLeft') select(tabs[(i - 1 + tabs.length) % tabs.length]);
+      });
+    });
+  });
+</script>
 </body>
-
 </html>
