@@ -7,12 +7,12 @@
 Two renderers of the per-Gaussian semantic value s_i are available
 (``--semantic_render``):
 
-``topk``  (published Fruit3DGS default)
+``topk``  (used for the published Fruit3DGS results)
     The rasterizer records the K most opaque Gaussians per pixel; Python
     composites s_i over that list (utils.loss_utils.binary_mask_render_loss).
     Non-differentiable record, alpha-sorted, truncated at K.
 
-``full``
+``full``  (default)
     The full-contributor CUDA feature rasterizer composites [s_i, 1] over every
     contributor in depth order (gaussian_renderer.render_semantic_coverage),
     giving S = sum s_i alpha_i T_i and coverage A = 1 - T_final exactly; the
@@ -39,7 +39,7 @@ def validate_semantic_options(opt):
     Raises:
         ValueError on an unknown value.
     """
-    mode = str(getattr(opt, "semantic_render", "topk"))
+    mode = str(getattr(opt, "semantic_render", "full"))
     norm = str(getattr(opt, "semantic_norm", "coverage"))
     if mode not in SEMANTIC_RENDERERS:
         raise ValueError("--semantic_render must be one of {}, got '{}'".format(SEMANTIC_RENDERERS, mode))
@@ -54,7 +54,10 @@ def full_semantic_mask_loss(viewpoint_cam, gaussians, pipe, opt):
     Args:
         viewpoint_cam: training Camera with a binary `mask` (and optional
             `alpha_mask`, used as a per-pixel weight like the top-K loss).
-        gaussians: GaussianModel with a per-Gaussian `semantic_mask` [N].
+        gaussians: GaussianModel; its raw semantic field `semantic_mask` [N]
+            is rendered. With semantic_activation "render_sigmoid" that field
+            holds logits and the sigmoid is applied to the rendered pixel
+            (sigmoid(S/A)); with "none" it holds probabilities.
         pipe: PipelineParams.
         opt: OptimizationParams (reads `semantic_norm`).
 
@@ -66,4 +69,5 @@ def full_semantic_mask_loss(viewpoint_cam, gaussians, pipe, opt):
     pixel_weight = viewpoint_cam.alpha_mask.cuda() if getattr(viewpoint_cam, "alpha_mask", None) is not None else None
     return semantic_full_render_loss(
         S, A, viewpoint_cam.mask.cuda(), pixel_weight=pixel_weight,
-        normalize_by_coverage=(str(opt.semantic_norm) == "coverage"))
+        normalize_by_coverage=(str(opt.semantic_norm) == "coverage"),
+        logits=(gaussians.semantic_activation == "render_sigmoid"))

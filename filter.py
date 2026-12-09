@@ -126,7 +126,9 @@ def filter_and_save(
 
     # ---- semantics -> store_device once ----
     if hasattr(gaussians, "semantic_mask") and isinstance(gaussians.semantic_mask, torch.Tensor):
-        sem = gaussians.semantic_mask.squeeze().detach().view(-1)
+        # get_sem = per-Gaussian probability (sigmoid of the logit field under
+        # semantic_activation "render_sigmoid"; the raw value under "none").
+        sem = gaussians.get_sem.squeeze().detach().view(-1)
         if sem.numel() != N:
             raise ValueError(f"semantic_mask has {sem.numel()} elements but expected {N}.")
         sem = sem.to(store_device)

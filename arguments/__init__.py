@@ -56,6 +56,26 @@ class ModelParams(ParamGroup):
         # render and the target over the same random background each
         # iteration (utils/rgb_masking.py). Independent of --mask_dir.
         self.rgb_mask_dir = ""
+        # Initial per-Gaussian semantic value of the SfM seed points when the
+        # binary semantic masks (--mask_dir; not the instance masks) are given
+        # (utils/semantic_init.py):
+        #   "sfm_mask" -- 1 for points whose COLMAP observations in the masked
+        #                 training images fall on mask pixels (vote fraction >=
+        #                 semantic_init_vote): those are known to be object.
+        #                 Every other point keeps the standard 0.5
+        #                 (semantic_init_outside).
+        #   "constant" -- 0.5 everywhere
+        self.semantic_init = "sfm_mask"
+        self.semantic_init_vote = 0.5
+        self.semantic_init_outside = 0.5
+        # Semantic field parameterisation (scene/gaussian_model.py):
+        #   "render_sigmoid" -- each Gaussian stores a logit; the loss renders
+        #       the logits and applies the sigmoid to the rendered pixel,
+        #       sigmoid(S/A), so no pixel loses its gradient to a clamp.
+        #   "none" -- each Gaussian stores the probability directly
+        #       (unbounded, clamped in the loss; legacy).
+        # Saved PLYs hold per-Gaussian probabilities in both cases.
+        self.semantic_activation = "render_sigmoid"
         self._resolution = -1
         self._white_background = False
         self.train_test_exp = False
@@ -97,9 +117,10 @@ class OptimizationParams(ParamGroup):
         self.mask_weight_init = 0.01
         self.mask_weight_final = 1.0
         # Semantic mask loss renderer (see utils/semantic_supervision.py):
-        #   "topk" -- top-K contributor record + Python compositing (published default)
-        #   "full" -- full-contributor CUDA feature rasterizer, exact front-to-back
-        self.semantic_render = "topk"
+        #   "full" -- full-contributor CUDA feature rasterizer, exact front-to-back (default)
+        #   "topk" -- top-K contributor record + Python compositing (as in the
+        #             published paper; use it to reproduce the published results)
+        self.semantic_render = "full"
         # Only for semantic_render="full": "coverage" (BCE on S/A weighted by A,
         # as in RigEuler3DGS) or "none" (BCE on clamp(S)).
         self.semantic_norm = "coverage"

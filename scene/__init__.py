@@ -17,6 +17,7 @@ import math
 from utils.system_utils import searchForMaxIteration
 from scene.dataset_readers import sceneLoadTypeCallbacks
 from scene.gaussian_model import GaussianModel
+from utils.gaussian_lineage import LINEAGE_FILENAME
 from arguments import ModelParams
 from utils.camera_utils import cameraList_from_camInfos, camera_to_JSON
 from utils.read_write_model import read_model
@@ -154,11 +155,41 @@ class Scene:
                                                            "iteration_" + str(self.loaded_iter),
                                                            "point_cloud.ply"), args.train_test_exp)
         else:
-            self.gaussians.create_from_pcd(scene_info.point_cloud, scene_info.train_cameras, self.cameras_extent)
+            self.gaussians.create_from_pcd(scene_info.point_cloud, scene_info.train_cameras, self.cameras_extent,
+                                           semantic_init=self._initial_semantics(args, scene_info, mask_dir))
+
+    @staticmethod
+    def _initial_semantics(args, scene_info, mask_dir):
+        """Initial semantic values for the SfM seed, or None for the constant 0.5.
+
+        Uses utils.semantic_init (COLMAP tracks x binary training masks) when
+        --semantic_init sfm_mask, semantic masks are given and the scene is a
+        COLMAP scene; otherwise None.
+        """
+        from utils.semantic_init import SEMANTIC_INIT_MODES, init_semantics_from_sfm_masks
+        mode = str(getattr(args, "semantic_init", "constant"))
+        if mode not in SEMANTIC_INIT_MODES:
+            raise ValueError("--semantic_init must be one of {}, got '{}'".format(SEMANTIC_INIT_MODES, mode))
+        if mode == "constant" or mask_dir is None:
+            return None
+        if not os.path.isdir(mask_dir):
+            raise FileNotFoundError("--semantic_init sfm_mask needs --mask_dir, which is not a directory: {}".format(mask_dir))
+        if not os.path.isdir(os.path.join(args.source_path, "sparse")):
+            raise ValueError("--semantic_init sfm_mask needs a COLMAP scene (sparse/0); "
+                             "use --semantic_init constant for this dataset")
+        return init_semantics_from_sfm_masks(
+            args.source_path, scene_info.point_cloud.points, mask_dir,
+            [c.image_name for c in scene_info.train_cameras],
+            vote_threshold=float(args.semantic_init_vote),
+            outside_value=float(args.semantic_init_outside))
 
     def save(self, iteration):
         point_cloud_path = os.path.join(self.model_path, "point_cloud/iteration_{}".format(iteration))
         self.gaussians.save_ply(os.path.join(point_cloud_path, "point_cloud.ply"))
+        if getattr(self.gaussians, "lineage", None) is not None:
+            # debug lineage, row-aligned with the vertices of point_cloud.ply
+            self.gaussians.lineage.save(os.path.join(point_cloud_path, LINEAGE_FILENAME),
+                                        self.gaussians.get_sem, iteration)
         exposure_dict = {
             image_name: self.gaussians.get_exposure_from_name(image_name).detach().cpu().numpy().tolist()
             for image_name in self.gaussians.exposure_mapping

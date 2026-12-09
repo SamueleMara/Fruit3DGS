@@ -20,6 +20,7 @@ from plyfile import PlyData, PlyElement
 from utils.sh_utils import RGB2SH,SH2RGB
 from simple_knn._C import distCUDA2
 from utils.graphics_utils import BasicPointCloud
+from utils.gaussian_lineage import GaussianLineage, KIND_NEW, KIND_CLONE, KIND_SPLIT
 from utils.general_utils import strip_symmetric, build_scaling_rotation
 from utils.visualize_clusters import save_cluster_obbs_json
 
@@ -28,7 +29,18 @@ try:
 except:
     pass
 
+SEMANTIC_ACTIVATIONS = ("render_sigmoid", "none")
+
+
 class GaussianModel:
+
+    # Probability clamp used when a semantic value is mapped into logit space
+    # (semantic_activation="render_sigmoid"). At initialisation a "certain" SfM value
+    # of 1 becomes p = 0.99 (logit ~4.6) instead of +inf, so a mislabelled seed
+    # point can still be corrected by the mask loss. Loading a PLY uses a much
+    # tighter clamp, to round-trip stored probabilities almost exactly.
+    SEMANTIC_INIT_EPS = 1e-2
+    SEMANTIC_LOAD_EPS = 1e-6
 
     def setup_functions(self):
         def build_covariance_from_scaling_rotation(scaling, scaling_modifier, rotation):
@@ -48,7 +60,25 @@ class GaussianModel:
         self.rotation_activation = torch.nn.functional.normalize
 
 
-    def __init__(self, sh_degree, optimizer_type="default"):
+    def __init__(self, sh_degree, optimizer_type="default", semantic_activation="none"):
+        """Args:
+            sh_degree: maximum SH degree.
+            optimizer_type: "default" or "sparse_adam".
+            semantic_activation: what the stored per-Gaussian field
+                `semantic_mask` holds:
+                "render_sigmoid" -- a logit. Training renders the raw logits
+                    and applies the sigmoid to the rendered pixel value (see
+                    utils.loss_utils.semantic_pixel_prediction); `get_sem`
+                    (= sigmoid of the logit) is the per-Gaussian probability
+                    used for export and downstream tools.
+                "none" -- the probability itself (legacy; also the right choice
+                    for models loaded from a PLY, which always stores
+                    probabilities).
+        """
+        if semantic_activation not in SEMANTIC_ACTIVATIONS:
+            raise ValueError("semantic_activation must be one of {}, got '{}'".format(
+                SEMANTIC_ACTIVATIONS, semantic_activation))
+        self.semantic_activation = semantic_activation
         self.active_sh_degree = 0
         self.optimizer_type = optimizer_type
         self.max_sh_degree = sh_degree  
@@ -70,6 +100,8 @@ class GaussianModel:
         # Semantic mask field
         # -----------------------------
         self.semantic_mask = None
+        # Debug-only per-Gaussian lineage (utils.gaussian_lineage); None = off.
+        self.lineage = None
         # -----------------------------
         # Instance segmentation fields
         # -----------------------------
@@ -95,6 +127,7 @@ class GaussianModel:
         )
 
     def restore(self, model_args, training_args):
+        self.lineage = None  # all rows replaced: any lineage would be misaligned
         (self.active_sh_degree,
         self._xyz,
         self._features_dc,
@@ -132,7 +165,34 @@ class GaussianModel:
 
     @property
     def get_sem(self):
-        return self.semantic_mask
+        """Per-Gaussian semantic probability [N] (differentiable), or None.
+
+        Not what the training loss renders: the loss composites the raw field
+        `semantic_mask` (logits under "render_sigmoid") and applies the
+        sigmoid per pixel.
+        """
+        if self.semantic_mask is None or self.semantic_activation == "none":
+            return self.semantic_mask
+        return torch.sigmoid(self.semantic_mask)
+
+    def enable_lineage(self, iteration):
+        """Start per-Gaussian lineage tracking (debug): every current Gaussian gets
+        an id, birth iteration `iteration`, no parent. Later densify/prune steps
+        keep it row-aligned; set `self.lineage.iteration` before densifying so new
+        rows record the right birth iteration."""
+        self.lineage = GaussianLineage(self.get_xyz.shape[0], iteration, self.get_sem)
+
+    def semantic_param_from_prob(self, prob, eps=None):
+        """Map semantic probabilities [N] to the stored parameter space.
+
+        Inverse of `get_sem`: identity for "none", a clamped logit for
+        "render_sigmoid" (clamp to [eps, 1-eps], default SEMANTIC_INIT_EPS).
+        """
+        prob = torch.as_tensor(prob, dtype=torch.float32, device="cuda").reshape(-1)
+        if self.semantic_activation == "none":
+            return prob
+        eps = self.SEMANTIC_INIT_EPS if eps is None else eps
+        return inverse_sigmoid(prob.clamp(eps, 1.0 - eps))
         
     @property
     def get_features(self):
@@ -169,8 +229,17 @@ class GaussianModel:
         if self.active_sh_degree < self.max_sh_degree:
             self.active_sh_degree += 1
 
-    def create_from_pcd(self, pcd : BasicPointCloud, cam_infos : int, spatial_lr_scale : float):
+    def create_from_pcd(self, pcd : BasicPointCloud, cam_infos : int, spatial_lr_scale : float, semantic_init=None):
+        """Initialise one Gaussian per point of `pcd`.
+
+        Args:
+            semantic_init: optional [N] initial semantic probability per point
+                (e.g. utils.semantic_init.init_semantics_from_sfm_masks);
+                default 0.5. With semantic_activation="render_sigmoid" it is stored as
+                a logit, clamped to [SEMANTIC_INIT_EPS, 1-SEMANTIC_INIT_EPS].
+        """
         self.spatial_lr_scale = spatial_lr_scale
+        self.lineage = None  # all rows replaced: any lineage would be misaligned
         fused_point_cloud = torch.tensor(np.asarray(pcd.points)).float().cuda()
         fused_color = RGB2SH(torch.tensor(np.asarray(pcd.colors)).float().cuda())
         features = torch.zeros((fused_color.shape[0], 3, (self.max_sh_degree + 1) ** 2)).float().cuda()
@@ -197,8 +266,16 @@ class GaussianModel:
         self.pretrained_exposures = None
         exposure = torch.eye(3, 4, device="cuda")[None].repeat(len(cam_infos), 1, 1)
         self._exposure = nn.Parameter(exposure.requires_grad_(True))
-        # initialize semantic mask (optional) as a learnable per-gaussian scalar in [0,1]
-        self.semantic_mask = nn.Parameter(0.5 * torch.ones((self.get_xyz.shape[0],), device="cuda"))
+        # Learnable per-Gaussian semantic field. semantic_init holds
+        # probabilities in [0,1] (default 0.5); they are stored in the
+        # parameter space of semantic_activation.
+        if semantic_init is None:
+            semantic_init = 0.5 * torch.ones((self.get_xyz.shape[0],), device="cuda")
+        semantic_init = torch.as_tensor(semantic_init, dtype=torch.float32, device="cuda").reshape(-1)
+        if semantic_init.shape[0] != self.get_xyz.shape[0]:
+            raise ValueError("semantic_init has {} values for {} points".format(
+                semantic_init.shape[0], self.get_xyz.shape[0]))
+        self.semantic_mask = nn.Parameter(self.semantic_param_from_prob(semantic_init).clone().requires_grad_(True))
 
     def training_setup(self, training_args):
         self.percent_dense = training_args.percent_dense
@@ -282,9 +359,9 @@ class GaussianModel:
         rotation = self._rotation.detach().cpu().numpy()
 
         # semantics if present
+        # The PLY always stores probabilities (get_sem), whatever the activation.
         if self.semantic_mask is not None:
-            semantics = self.semantic_mask.detach().cpu().numpy()[..., None]  # shape (N,1)
-            # semantics =  self.torch.sigmoid(semantic_mask).detach().cpu().numpy()[..., None]
+            semantics = self.get_sem.detach().cpu().numpy()[..., None]  # shape (N,1)
         else:
             semantics = None
 
@@ -308,6 +385,7 @@ class GaussianModel:
         self._opacity = optimizable_tensors["opacity"]
 
     def load_ply(self, path, use_train_test_exp = False):
+        self.lineage = None  # all rows replaced: any lineage would be misaligned
         plydata = PlyData.read(path)
         if use_train_test_exp:
             exposure_file = os.path.join(os.path.dirname(path), os.pardir, os.pardir, "exposure.json")
@@ -361,13 +439,15 @@ class GaussianModel:
         # --- load optional semantics if present in PLY ---
         if 'semantics' in plydata.elements[0].data.dtype.names:
             semantics_arr = np.asarray(plydata.elements[0]['semantics'])
+            # Stored values are probabilities; convert to this model's parameter space.
             self.semantic_mask = nn.Parameter(
-                torch.tensor(semantics_arr, dtype=torch.float32, device="cuda").requires_grad_(True)
+                self.semantic_param_from_prob(semantics_arr, eps=self.SEMANTIC_LOAD_EPS).requires_grad_(True)
             )
             print(f"[INFO] Loaded semantics from PLY (range: {semantics_arr.min():.3f}-{semantics_arr.max():.3f})")
         else:
             # keep default neutral mask if not present
-            self.semantic_mask = nn.Parameter(0.5 * torch.ones((self.get_xyz.shape[0],), device="cuda"))
+            self.semantic_mask = nn.Parameter(
+                self.semantic_param_from_prob(0.5 * torch.ones((self.get_xyz.shape[0],), device="cuda")).requires_grad_(True))
             print("[WARN] No semantics found in PLY — initialized to 0.5")
 
         self.active_sh_degree = self.max_sh_degree
@@ -424,7 +504,13 @@ class GaussianModel:
         if hasattr(self, "tmp_radii"):
             self.tmp_radii = self.tmp_radii[valid_points_mask]
         if self.semantic_mask is not None:
-            self.semantic_mask = self.semantic_mask[valid_points_mask]
+            # Take the pruned Parameter the optimizer now holds (like _xyz above).
+            # Re-indexing self.semantic_mask instead gives a non-leaf copy of the old
+            # Parameter that the optimizer never updates: the field would stay frozen
+            # after the first densify/prune step.
+            self.semantic_mask = optimizable_tensors["semantic_mask"]
+        if self.lineage is not None:
+            self.lineage.keep(valid_points_mask)
 
     def cat_tensors_to_optimizer(self, tensors_dict):
         optimizable_tensors = {}
@@ -448,7 +534,15 @@ class GaussianModel:
 
         return optimizable_tensors
 
-    def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation, new_tmp_radii, new_semantic_mask=None):
+    def densification_postfix(self, new_xyz, new_features_dc, new_features_rest, new_opacities, new_scaling, new_rotation, new_tmp_radii, new_semantic_mask=None,
+                              parent_index=None, birth_kind=KIND_NEW):
+        """Append new Gaussians (and zero-state Adam slots) to the model.
+
+        parent_index / birth_kind are used only by the lineage tracker: (M,) row
+        indices of each new Gaussian's parent before the append, and
+        KIND_CLONE / KIND_SPLIT (KIND_NEW when there is no parent).
+        """
+        n_new = new_xyz.shape[0]
         d = {"xyz": new_xyz,
             "f_dc": new_features_dc,
             "f_rest": new_features_rest,
@@ -458,9 +552,10 @@ class GaussianModel:
 
         # --- Handle semantic mask extension (extension only) ---
         if self.semantic_mask is not None:
-            # If caller didn't supply a semantic extension, init new values to 0.5
+            # If caller didn't supply a semantic extension, init new values to probability 0.5
             if new_semantic_mask is None:
-                new_semantic_mask = 0.5 * torch.ones((new_xyz.shape[0],), device=self.semantic_mask.device)
+                new_semantic_mask = self.semantic_param_from_prob(
+                    0.5 * torch.ones((new_xyz.shape[0],), device=self.semantic_mask.device))
             # extension only (do not concatenate existing mask here)
             d["semantic_mask"] = new_semantic_mask
 
@@ -475,6 +570,11 @@ class GaussianModel:
 
         if "semantic_mask" in optimizable_tensors:
             self.semantic_mask = optimizable_tensors["semantic_mask"]
+
+        if self.lineage is not None:
+            sem = self.get_sem
+            self.lineage.append(n_new, parent_index, birth_kind,
+                                None if sem is None else sem[-n_new:])
 
         # tmp_radii might not exist if not supplied earlier; ensure attribute creation
         if hasattr(self, "tmp_radii"):
@@ -518,7 +618,9 @@ class GaussianModel:
 
         self.densification_postfix(new_xyz, new_features_dc, new_features_rest,
                            new_opacities, new_scaling, new_rotation,
-                           new_tmp_radii, new_semantic_mask=new_semantic_mask)
+                           new_tmp_radii, new_semantic_mask=new_semantic_mask,
+                           parent_index=selected_pts_mask.nonzero().squeeze(1).repeat(N),
+                           birth_kind=KIND_SPLIT)
 
         prune_filter = torch.cat((selected_pts_mask, torch.zeros(N * int(selected_pts_mask.sum().item()), device="cuda", dtype=bool)))
         self.prune_points(prune_filter)
@@ -547,7 +649,9 @@ class GaussianModel:
 
         self.densification_postfix(new_xyz, new_features_dc, new_features_rest,
                            new_opacities, new_scaling, new_rotation,
-                           new_tmp_radii, new_semantic_mask=new_semantic_mask)
+                           new_tmp_radii, new_semantic_mask=new_semantic_mask,
+                           parent_index=selected_pts_mask.nonzero().squeeze(1),
+                           birth_kind=KIND_CLONE)
 
     def densify_and_prune(self, max_grad, min_opacity, extent, max_screen_size, radii):
         grads = self.xyz_gradient_accum / self.denom
@@ -597,9 +701,9 @@ class GaussianModel:
         rotation = self._rotation.detach().cpu().numpy()
 
         # semantics if present
+        # The PLY always stores probabilities (get_sem), whatever the activation.
         if self.semantic_mask is not None:
-            semantics = self.semantic_mask.detach().cpu().numpy()[..., None]
-            # semantics = torch.sigmoid(self.semantic_mask.detach()).cpu().numpy()[..., None]  # (N,1) in [0,1]
+            semantics = self.get_sem.detach().cpu().numpy()[..., None]
         else:
             semantics = None
 

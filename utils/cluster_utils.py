@@ -491,7 +491,8 @@ def filter_coherent_gaussians(gaussian_model, threshold=0.6):
     # print(f"[INFO] Keeping {kept_count} / {total_count} coherent Gaussians (TH={threshold})")
 
     # Create new GaussianModel with filtered attributes
-    filtered_gs = GaussianModel(sh_degree=gaussian_model.active_sh_degree)
+    filtered_gs = GaussianModel(sh_degree=gaussian_model.active_sh_degree,
+                                semantic_activation=gaussian_model.semantic_activation)
     filtered_gs._xyz = nn.Parameter(xyz[mask].clone().detach())
     filtered_gs._features_dc = nn.Parameter(gaussian_model._features_dc[mask].clone().detach())
     filtered_gs._features_rest = nn.Parameter(gaussian_model._features_rest[mask].clone().detach())

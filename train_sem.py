@@ -47,7 +47,7 @@ except:
     SPARSE_ADAM_AVAILABLE = False
 
 
-def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoint_iterations, checkpoint, debug_from, mask_dir=None, topk_contrib=8, semantic_threshold=0.3):
+def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoint_iterations, checkpoint, debug_from, mask_dir=None, topk_contrib=8, semantic_threshold=0.3, track_lineage=False):
 
     if not SPARSE_ADAM_AVAILABLE and opt.optimizer_type == "sparse_adam":
         sys.exit(f"Trying to use sparse adam but it is not installed, please install the correct rasterizer using pip install [3dgs_accel].")
@@ -69,12 +69,21 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
 
     first_iter = 0
     tb_writer = prepare_output_and_logger(dataset)
-    gaussians = GaussianModel(dataset.sh_degree, opt.optimizer_type)
+    gaussians = GaussianModel(dataset.sh_degree, opt.optimizer_type,
+                              semantic_activation=dataset.semantic_activation)
+    print("[semantic] field activation: {}".format(dataset.semantic_activation))
+    if semantic_render == "topk" and dataset.semantic_activation != "none":
+        raise ValueError("--semantic_render topk reproduces the published probability-field loss; "
+                         "use it with --semantic_activation none")
     scene = Scene(dataset, gaussians,mask_dir=mask_dir)
     gaussians.training_setup(opt)
     if checkpoint:
         (model_params, first_iter) = torch.load(checkpoint)
         gaussians.restore(model_params, opt)
+    if track_lineage:
+        # debug: ids / parents / birth iteration per Gaussian, saved as lineage.npz with each PLY
+        gaussians.enable_lineage(first_iter)
+        print("[lineage] tracking {} Gaussians from iteration {}".format(len(gaussians.lineage), first_iter))
 
     bg_color = [1, 1, 1] if dataset.white_background else [0, 0, 0]
     background = torch.tensor(bg_color, dtype=torch.float32, device="cuda")
@@ -200,7 +209,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
             torch.cuda.empty_cache()
             gt_mask = viewpoint_cam.mask.cuda()
             mask_loss = binary_mask_render_loss(
-                gaussians.semantic_mask,
+                gaussians.get_sem,
                 contrib_indices,
                 contrib_opacities,
                 gt_mask,
@@ -274,6 +283,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
 
                 if iteration > opt.densify_from_iter and iteration % opt.densification_interval == 0:
                     size_threshold = 20 if iteration > opt.opacity_reset_interval else None
+                    if gaussians.lineage is not None:
+                        gaussians.lineage.iteration = iteration
                     gaussians.densify_and_prune(opt.densify_grad_threshold, 0.005, scene.cameras_extent, size_threshold, radii)
                 
                 if iteration % opt.opacity_reset_interval == 0 or (dataset.white_background and iteration == opt.densify_from_iter):
@@ -396,6 +407,9 @@ if __name__ == "__main__":
                     help="Number of top contributors per pixel for filtering")
     parser.add_argument("--sem_threshold", type=float, default=0.7,
                     help="Number of top contributors per pixel for filtering")
+    parser.add_argument("--track_lineage", action="store_true", default=False,
+                        help="Debug: track per-Gaussian id / parent / birth iteration and save "
+                             "lineage.npz next to every saved point_cloud.ply")
 
     args = parser.parse_args(sys.argv[1:])
     args.save_iterations.append(args.iterations)
@@ -415,7 +429,8 @@ if __name__ == "__main__":
         args.start_checkpoint, args.debug_from,
         mask_dir=args.mask_dir,
         topk_contrib=args.topk_contrib,
-        semantic_threshold=args.sem_threshold
+        semantic_threshold=args.sem_threshold,
+        track_lineage=args.track_lineage
     )
 
     # All done

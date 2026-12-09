@@ -314,6 +314,35 @@ class SemanticFullRenderLossTests(unittest.TestCase):
         loss, _ = semantic_full_render_loss(S, torch.ones(8, 8), target, normalize_by_coverage=False)
         self.assertAlmostEqual(loss.item(), F.binary_cross_entropy(S.clamp(0, 1), target).item(), places=6)
 
+    def test_logits_mode_is_bce_of_sigmoid_of_mean_logit(self):
+        target = (torch.rand(12, 12) > 0.5).float()
+        z = torch.randn(12, 12) * 3
+        A = torch.rand(12, 12) * 0.9 + 0.1
+        loss, _ = semantic_full_render_loss(z * A, A, target, logits=True)
+        # coverage-weighted mean of BCE(sigmoid(S/A), mask)
+        bce = F.binary_cross_entropy_with_logits(z * A / (A + 1e-6), target, reduction="none")
+        self.assertAlmostEqual(loss.item(), ((A * bce).sum() / (A.sum() + 1e-6)).item(), places=5)
+
+    def test_clamp_kills_wrong_pixel_gradient_but_logits_do_not(self):
+        # One background pixel whose field overshot to 1.3: wrong (should be 0).
+        target = torch.zeros(4, 4)
+        A = torch.ones(4, 4)
+        S = torch.full((4, 4), 0.2)
+        S[0, 0] = 1.3
+        S.requires_grad_(True)
+        loss, _ = semantic_full_render_loss(S, A, target, min_valid_pixels=1)
+        loss.backward()
+        self.assertEqual(float(S.grad[0, 0]), 0.0)            # probability field: clamped, no gradient
+        S.grad = None
+        loss, _ = semantic_full_render_loss(S, A, target, logits=True, min_valid_pixels=1)
+        loss.backward()
+        self.assertGreater(float(S.grad[0, 0]), 0.0)          # logit field: pushed down
+
+    def test_logits_need_coverage_normalisation(self):
+        with self.assertRaises(ValueError):
+            semantic_full_render_loss(torch.zeros(4, 4), torch.ones(4, 4), torch.zeros(4, 4),
+                                      normalize_by_coverage=False, logits=True)
+
 
 if __name__ == "__main__":
     unittest.main()

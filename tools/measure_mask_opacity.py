@@ -13,6 +13,11 @@ Semantic field (per-Gaussian `semantic_mask` s_i), same metrics for any model:
   semantic_iou_full      IoU(mask, {S/A > 0.5 and A > 0.5}), S and A from the
                          exact full-contributor render (render_semantic_coverage)
   semantic_iou_full_raw  IoU(mask, {S > 0.5})
+  semantic_iou_full_logit IoU(mask, {sigmoid(S_l/A) > 0.5 and A > 0.5}), S_l the
+                         render of the per-Gaussian logits logit(s_i) (s_i
+                         clamped to [1e-6, 1-1e-6]): the pixel prediction the
+                         "render_sigmoid" training loss uses. Only meaningful
+                         for models trained with that activation.
   semantic_iou_topk      IoU(mask, {F_topK > 0.5}), F_topK = the top-K composite
                          the published loss trains (topk_semantic_composite)
   semantic_separation    mean S/A on covered mask pixels minus on covered
@@ -36,7 +41,8 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from arguments import ModelParams, PipelineParams  # noqa: E402
 from gaussian_renderer import render, render_semantic_coverage  # noqa: E402
 from scene import Scene, GaussianModel  # noqa: E402
-from utils.loss_utils import topk_semantic_composite  # noqa: E402
+from utils.general_utils import inverse_sigmoid  # noqa: E402
+from utils.loss_utils import topk_semantic_composite, semantic_pixel_prediction  # noqa: E402
 
 
 @torch.no_grad()
@@ -76,9 +82,10 @@ def measure(scene, gaussians, pipe):
 @torch.no_grad()
 def semantic_metrics(scene, gaussians, pipe, topk_K=8):
     """Semantic-field agreement with the masks (see module docstring)."""
-    sem = gaussians.semantic_mask.detach()
+    sem = gaussians.get_sem.detach()
     black = torch.zeros(3, device="cuda")
-    counts = {name: [0.0, 0.0] for name in ("full", "full_raw", "topk")}  # [intersection, union]
+    counts = {name: [0.0, 0.0] for name in ("full", "full_raw", "full_logit", "topk")}  # [intersection, union]
+    sem_logit = inverse_sigmoid(sem.clamp(1e-6, 1.0 - 1e-6))
     on_sum = on_n = off_sum = off_n = 0.0
     for cam in scene.getTrainCameras():
         if cam.mask is None:
@@ -89,7 +96,10 @@ def semantic_metrics(scene, gaussians, pipe, topk_K=8):
         covered = A > 0.5
         out = render(cam, gaussians, pipe, black, contrib=True, K=topk_K)
         f_topk = topk_semantic_composite(sem, out["contrib_indices"], out["contrib_opacities"])
-        preds = {"full": (shat > 0.5) & covered, "full_raw": S > 0.5, "topk": f_topk > 0.5}
+        S_l, _ = render_semantic_coverage(cam, gaussians, pipe, sem_logit)
+        _, p_logit, _ = semantic_pixel_prediction(S_l, A, logits=True)
+        preds = {"full": (shat > 0.5) & covered, "full_raw": S > 0.5,
+                 "full_logit": (p_logit > 0.5) & covered, "topk": f_topk > 0.5}
         for name, pred in preds.items():
             counts[name][0] += float((pred & mask).sum())
             counts[name][1] += float((pred | mask).sum())

@@ -56,6 +56,25 @@ def resolve_rgb_mask_dir(rgb_mask_dir):
     return root
 
 
+def read_binary_mask(mask_path):
+    """Read a binary mask (0 = background, 255 = object) as uint8 [H, W].
+
+    Nothing is thresholded: a mask holding any other value is rejected,
+    because a guessed cut silently decides which pixels count as object.
+
+    Raises:
+        ValueError if the mask is not strictly 0 / 255.
+    """
+    mask = np.asarray(Image.open(mask_path).convert("L"), dtype=np.uint8)
+    off_binary = np.unique(mask[(mask != 0) & (mask != 255)])
+    if off_binary.size:
+        shown = ", ".join(str(int(v)) for v in off_binary[:8])
+        raise ValueError(
+            "{} is not binary: it also holds {}{}. White is object, black is "
+            "background.".format(mask_path, shown, ", and more" if off_binary.size > 8 else ""))
+    return mask
+
+
 def load_object_alpha_premult(image, image_path, mask_path, resolution):
     """Ground-truth alpha and premultiplied colour at the training resolution.
 
@@ -72,19 +91,13 @@ def load_object_alpha_premult(image, image_path, mask_path, resolution):
     Returns (premultiplied RGB [3,H,W], alpha [1,H,W]), float32 in [0, 1].
     """
     rgb = np.asarray(image.convert("RGB"), dtype=np.float32) / 255.0
-    mask = np.asarray(Image.open(mask_path).convert("L"), dtype=np.uint8)
+    mask = read_binary_mask(mask_path)
     if mask.shape != rgb.shape[:2]:
         raise ValueError(
             "Mask and image disagree on size: image {} is {}x{}, mask {} is {}x{}. "
             "They must match at source resolution; both are resized together."
             .format(image_path, rgb.shape[1], rgb.shape[0],
                     mask_path, mask.shape[1], mask.shape[0]))
-    off_binary = np.unique(mask[(mask != 0) & (mask != 255)])
-    if off_binary.size:
-        shown = ", ".join(str(int(v)) for v in off_binary[:8])
-        raise ValueError(
-            "{} is not binary: it also holds {}{}. White is object, black is "
-            "background.".format(mask_path, shown, ", and more" if off_binary.size > 8 else ""))
 
     alpha0 = mask.astype(np.float32) / 255.0
     premult0 = rgb * alpha0[..., None]
