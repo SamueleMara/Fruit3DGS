@@ -1,5 +1,5 @@
-# 🍋🍎🍏 Fruit3DGS 🍏🍎🍋
-## Fruit-agnostic counting and localization leveraging semantic-guided 3D Gaussian Splatting and contrastive learning
+<h1 align="center">🍋🍎🍏 Fruit3DGS 🍏🍎🍋</h1>
+<h2 align="center">Fruit-agnostic counting and localization leveraging semantic-guided 3D Gaussian Splatting and contrastive learning</h2>
 
 <p align="center">
 Samuele Mara<sup>a,b,*</sup>, Angelo Moroncelli<sup>a,b</sup>, Marco Maccarini<sup>a,b</sup>, Loris Roveda<sup>a,c</sup><br>
@@ -19,85 +19,7 @@ Samuele Mara<sup>a,b,*</sup>, Angelo Moroncelli<sup>a,b</sup>, Marco Maccarini<s
 <img src="https://img.shields.io/badge/Dataset-coming%20soon-lightgrey?style=for-the-badge" alt="Dataset coming soon">
 </p>
 
-<p align="center">
-<img src="assets/graphical_abstract.png" width="1000">
-</p>
-
----
-
-## 📌 Overview
-
-**Fruit3DGS** reconstructs, counts and localizes fruits from **unordered multi-view RGB images**, without fruit-specific templates, size priors or per-scene clustering tuning.
-
-- Each 3D Gaussian carries a **semantic logit** and a **contrastive instance embedding**, supervised by text-prompted binary and instance masks from Grounded SAM 2.
-- Foreground Gaussians are grouped by a **seeded microcluster-merge** procedure on an embedding-augmented *k*NN graph, with hyperparameters selected by **Bayesian optimization**.
-- Every cluster is one fruit: it gives the count and a **3D oriented bounding box** (JSON) for robotic picking.
-
-**Key results.** Over **14 counting datasets** and **8 localization scenes** (28 ground-truth fruits), Fruit3DGS reaches the lowest mean localization error on seven scenes, with a scene-level average of **4.74 cm**. That is **44.2% lower** than the strongest baseline (FruitNeRF++ features + HDBSCAN, 8.49 cm). Rendering stays real-time, as in vanilla 3DGS.
-
-More figures, ablations and limitations are on the [project website](https://samuelemara.github.io/Fruit3DGS/).
-
-## 🏗 Method
-
-<p align="center">
-<img src="docs/assets/images/Fruit3DGS_pipeline.png" width="1000">
-</p>
-
-1. **Data preparation.** COLMAP registers the unposed RGB frames. Grounded SAM 2 turns a text prompt (e.g. “lemons”) into per-view binary foreground masks and fruit instance masks.
-2. **Semantic embedding** (`train_sem.py`). A per-Gaussian semantic logit is rendered with the RGB compositing weights and supervised with BCE against the foreground masks, jointly with the photometric loss.
-3. **Instance embedding.** A per-Gaussian embedding is trained with an InfoNCE pixel loss, semantic-gated *k*NN smoothness, appearance coupling and centroid attraction.
-4. **Clustering & OBBs** (`instance_embedding_clustering.py`). Seeded microclusters are merged by IoU, Bayesian optimization selects the hyperparameters, and each instance is exported as a 3D OBB.
-
-## 📊 Results
-
-<p align="center">
-<img src="docs/assets/images/Fruit3DGS_results.png" width="1000">
-</p>
-
-### Fruit counting (14 datasets)
-
-Bold marks the lowest absolute count error. The HDBSCAN-based baselines report their best values from manual scene-specific tuning, while Fruit3DGS selects its hyperparameters automatically. “–” means FruitNeRF++–HDBSCAN produced no valid count.
-
-| Dataset | GT | FruitNeRF (original) | FruitNeRF + HDBSCAN | FruitNeRF++ + HDBSCAN | **Fruit3DGS (ours)** |
-|---|---:|---:|---:|---:|---:|
-| Tree01 | 179 | **173** | 0 | **173** | 187 |
-| Tree02 | 113 | **112** | 0 | 116 | 108 |
-| Tree03 | 291 | 264 | 0 | 123 | **273** |
-| Fuji-SfM | 1455 | **1459** | 0 | 0 | 1445 |
-| Brandenburg | 3293 | 0 | 85 | – | **2227** |
-| Lemons | 3 | 124 | 7 | 8 | **3** |
-| Sunflowers | 5 | 109 | 0 | – | **6** |
-| Multi-Fruit | 6 | 18 | 31 | 11 | **7** |
-| Apricot | 2 | 36 | 3 | 4 | **2** |
-| Avocado | 2 | 198 | 39 | 3 | **2** |
-| Mango | 2 | 81 | 8 | **2** | **2** |
-| Multi-Fruit 2 | 8 | 66 | 17 | 9 | **8** |
-| Multi-Fruit 3 | 4 | 42 | **4** | **4** | **4** |
-| Peach | 1 | 81 | 4 | 3 | **1** |
-
-On the four established apple benchmarks, the published FruitLangGS counts are 173 (Tree01), 110 (Tree02), 287 (Tree03) and 1443 (Fuji-SfM).
-
-### Metric 3D localization (8 scenes, 28 fruits)
-
-Errors are in cm, mean ± sample standard deviation over the fruits matched one-to-one (Hungarian assignment on OBB centers). Bold marks the lowest mean per scene. The standard deviations describe variability among fruits within a scene, not run-to-run variability.
-
-| Scene | FruitNeRF (original) | FruitNeRF + HDBSCAN | FruitNeRF++ + HDBSCAN | **Fruit3DGS (ours)** |
-|---|---:|---:|---:|---:|
-| Apricot | 25.96 ± 3.50 | 66.46 ± 12.15 | 5.10 ± 3.61 | **1.68 ± 0.58** |
-| Avocado | 21.86 ± 6.74 | 24.47 ± 3.12 | 16.97 ± 8.11 | **7.47 ± 1.13** |
-| Mango | 40.02 ± 3.64 | 63.23 ± 0.35 | **3.35 ± 0.38** | 3.80 ± 0.15 |
-| Multi-Fruit 2 | 23.57 ± 10.25 | 54.11 ± 9.49 | 10.42 ± 15.40 | **6.04 ± 1.68** |
-| Multi-Fruit 3 | 24.28 ± 11.30 | 60.86 ± 8.72 | 9.99 ± 4.19 | **4.10 ± 1.32** |
-| Peach | 24.26 ± 0.00 | 53.18 ± 0.00 | 5.16 ± 0.00 | **5.00 ± 0.00** |
-| Lemons | 52.94 ± 7.02 | 66.92 ± 1.75 | 8.31 ± 3.94 | **6.40 ± 1.03** |
-| Multi-Fruit | 29.40 ± 5.42 | 59.80 ± 12.47 | 8.65 ± 7.76 | **3.41 ± 1.44** |
-| **Scene average** | 30.29 | 56.13 | 8.49 | **4.74** |
-
-Peach contains a single fruit, so its standard deviation of 0.00 is a convention. The 95% confidence interval of the Fruit3DGS scene average is [3.18, 6.30] cm.
-
-## 📦 Dataset
-
-**Coming soon.** The Fruit3DGS localization dataset will provide multi-view RGB captures of the eight localization scenes, camera intrinsics and extrinsics, the 28 ground-truth 3D fruit positions, and the robotic acquisition setup (Franka Emika Panda with an end-effector-mounted Intel RealSense D405).
+Code for **Fruit3DGS**: fruit counting and 3D localization from multi-view RGB images with semantic 3D Gaussian Splatting. Method, results and figures are on the [project website](https://samuelemara.github.io/Fruit3DGS/).
 
 ---
 
