@@ -25,3 +25,7 @@ debug_masks_instances/
 old_scripts/
 istruzioni/
 samuele/
+
+# Article PDFs: link the DOI instead of distributing the file
+docs/assets/docs/
+docs/*.pdf

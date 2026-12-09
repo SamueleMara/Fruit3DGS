@@ -16,7 +16,6 @@ Samuele Mara<sup>a,b,*</sup>, Angelo Moroncelli<sup>a,b</sup>, Marco Maccarini<s
 <p align="center">
 <a href="https://doi.org/10.1016/j.compag.2026.112643"><img src="https://img.shields.io/badge/Article-10.1016%2Fj.compag.2026.112643-orange?style=for-the-badge" alt="Article (DOI)"></a>
 <a href="https://samuelemara.github.io/Fruit3DGS/"><img src="https://img.shields.io/badge/Project-Website-green?style=for-the-badge" alt="Project website"></a>
-<a href="https://samuelemara.github.io/Fruit3DGS/assets/docs/Fruit3DGS_CEA_2027.pdf"><img src="https://img.shields.io/badge/Paper-PDF-red?style=for-the-badge" alt="PDF"></a>
 <img src="https://img.shields.io/badge/Dataset-coming%20soon-lightgrey?style=for-the-badge" alt="Dataset coming soon">
 </p>
 
