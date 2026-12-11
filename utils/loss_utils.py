@@ -182,7 +182,22 @@ def binary_mask_render_loss(gaussians_mask, contrib_indices, contrib_opacities, 
     return loss
 
 
-def semantic_pixel_prediction(semantic_sum, coverage, logits=False, eps=1e-6):
+def bce_bounded_prob(pred, target, eps=1e-6):
+    """Elementwise BCE for a prediction that is already in [0, 1], without a hard clamp.
+
+    -(t log(p + eps) + (1 - t) log(1 - p + eps)). Unlike clamping p to
+    [eps, 1 - eps] (F.binary_cross_entropy on a clamped input), a wrong pixel
+    keeps its gradient however far it is on the wrong side: dBCE/dp =
+    -1/(p + eps) for t = 1 and p -> 0. The gradient only fades once p is far
+    below eps (per-Gaussian logits below about -14 for eps = 1e-6).
+    clamp_min(0) only guards float round-off (S slightly above A); it is
+    inactive for a true [0, 1] prediction.
+    """
+    return -(target * torch.log(pred.clamp_min(0.0) + eps)
+             + (1.0 - target) * torch.log((1.0 - pred).clamp_min(0.0) + eps))
+
+
+def semantic_pixel_prediction(semantic_sum, coverage, logits=False, bounded=False, eps=1e-6):
     """Per-pixel semantic probability compared with the mask, and where it has a gradient.
 
     z = S / (A + eps) is the opacity-weighted mean of the rendered field.
@@ -191,26 +206,35 @@ def semantic_pixel_prediction(semantic_sum, coverage, logits=False, eps=1e-6):
           left [0, 1] sends no gradient -- even when it is on the wrong side.
       logits=True (field = logits, sigmoid applied at the end):
           pred = sigmoid(z); every covered pixel has a gradient.
+      bounded=True (field = per-Gaussian probabilities in [0, 1], semantic
+          activation "sigmoid"): z is a weighted mean of values in [0, 1], so
+          pred = z with no clamp; every covered pixel has a gradient.
 
     Args:
         semantic_sum: [H, W] S.
         coverage: [H, W] A (detached).
         logits: whether the rendered field holds logits.
+        bounded: whether the rendered field is in [0, 1] (exclusive with logits).
         eps: division floor (and clamp margin for logits=False).
 
     Returns:
         (z [H, W], pred [H, W], live [H, W] bool) -- `live` marks the pixels
         whose loss reaches the semantic field.
     """
+    if logits and bounded:
+        raise ValueError("logits and bounded are exclusive")
     z = semantic_sum / (coverage + eps)
     if logits:
         return z, torch.sigmoid(z), torch.ones_like(z, dtype=torch.bool)
+    if bounded:
+        return z, z, torch.ones_like(z, dtype=torch.bool)
     live = (z > eps) & (z < 1.0 - eps)
     return z, z.clamp(eps, 1.0 - eps), live
 
 
 def semantic_full_render_loss(semantic_sum, coverage, gt_mask, pixel_weight=None,
-                              normalize_by_coverage=True, logits=False, eps=1e-6, min_valid_pixels=16):
+                              normalize_by_coverage=True, logits=False, bounded=False,
+                              eps=1e-6, min_valid_pixels=16):
     """BCE between the full-contributor semantic render and a binary mask.
 
     Inputs come from gaussian_renderer.render_semantic_coverage(), i.e. the
@@ -232,9 +256,14 @@ def semantic_full_render_loss(semantic_sum, coverage, gt_mask, pixel_weight=None
     the logit (binary_cross_entropy_with_logits). Unlike the clamped
     probability, this never cuts the gradient of a wrong pixel.
 
+    bounded=True: the rendered field holds per-Gaussian probabilities in
+    [0, 1] (semantic activation "sigmoid"), so S/A and S are in [0, 1] already;
+    the BCE is computed without a clamp (bce_bounded_prob) and every covered
+    pixel keeps its gradient.
+
     normalize_by_coverage=False: plain BCE(clamp(S, 0, 1), mask) over all
     pixels -- the top-K loss formula, evaluated over all contributors
-    (probability field only).
+    (probability field only; with bounded=True, BCE(S, mask) unclamped).
 
     Args:
         semantic_sum: [H, W] S, differentiable w.r.t. the semantic values.
@@ -243,6 +272,7 @@ def semantic_full_render_loss(semantic_sum, coverage, gt_mask, pixel_weight=None
         pixel_weight: optional [H, W] (or [1, H, W]) extra per-pixel weight.
         normalize_by_coverage: see above.
         logits: see above (requires normalize_by_coverage).
+        bounded: see above (exclusive with logits).
         eps: numerical floor for the division and the BCE clamp.
         min_valid_pixels: with normalisation, return None if fewer covered
             pixels than this (nothing meaningful to supervise).
@@ -260,11 +290,17 @@ def semantic_full_render_loss(semantic_sum, coverage, gt_mask, pixel_weight=None
     if pixel_weight is not None:
         weight = weight * pixel_weight.reshape(H, W).to(device=semantic_sum.device, dtype=semantic_sum.dtype)
 
+    if logits and bounded:
+        raise ValueError("logits and bounded are exclusive")
     if not normalize_by_coverage:
         if logits:
             raise ValueError("logits=True needs normalize_by_coverage=True (pred = sigmoid(S/A))")
-        pred = semantic_sum.clamp(0.0, 1.0)
-        loss = F.binary_cross_entropy(pred * weight if pixel_weight is not None else pred, target)
+        if bounded:
+            pred = semantic_sum
+            loss = (weight * bce_bounded_prob(pred, target, eps)).mean()
+        else:
+            pred = semantic_sum.clamp(0.0, 1.0)
+            loss = F.binary_cross_entropy(pred * weight if pixel_weight is not None else pred, target)
         return loss, {"semantic_mean_pred": float(pred.detach().mean().item()),
                       "semantic_mean_coverage": float(coverage.mean().item())}
 
@@ -272,9 +308,11 @@ def semantic_full_render_loss(semantic_sum, coverage, gt_mask, pixel_weight=None
     n_valid = int(valid.sum().item())
     if n_valid < min_valid_pixels:
         return None, {"semantic_valid_pixels": float(n_valid)}
-    z, pred, _ = semantic_pixel_prediction(semantic_sum, coverage, logits=logits, eps=eps)
+    z, pred, _ = semantic_pixel_prediction(semantic_sum, coverage, logits=logits, bounded=bounded, eps=eps)
     if logits:
         bce = F.binary_cross_entropy_with_logits(z, target, reduction="none")
+    elif bounded:
+        bce = bce_bounded_prob(pred, target, eps)
     else:
         bce = F.binary_cross_entropy(pred, target, reduction="none")
     w = coverage * weight * valid.to(coverage.dtype)

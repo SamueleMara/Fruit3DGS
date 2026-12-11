@@ -89,7 +89,7 @@ class SemanticActivationTests(unittest.TestCase):
     def test_semantic_field_stays_trainable_after_prune(self):
         """Regression: prune_points used to re-index the old Parameter, leaving a
         non-leaf copy the optimizer never updated (field frozen after densification)."""
-        for activation in ("render_sigmoid", "none"):
+        for activation in ("sigmoid", "render_sigmoid", "none"):
             g = _model(activation, np.array([1.0, 0.5, 0.5, 0.0]))
             g.training_setup(SimpleNamespace(percent_dense=0.01, position_lr_init=1e-4, position_lr_final=1e-6,
                                              position_lr_delay_mult=0.01, position_lr_max_steps=10,
@@ -103,6 +103,29 @@ class SemanticActivationTests(unittest.TestCase):
             g.semantic_mask.sum().backward()
             g.optimizer.step()
             self.assertGreater(float((g.semantic_mask.detach() - before).abs().max()), 0.0)
+
+    def test_per_gaussian_sigmoid_renders_probabilities(self):
+        g = _model("sigmoid", np.array([1.0, 0.5, 0.5, 0.0]))
+        np.testing.assert_allclose(g.get_sem.detach().cpu().numpy(), [0.99, 0.5, 0.5, 0.01], atol=1e-6)
+        with torch.no_grad():
+            g.semantic_mask.copy_(torch.tensor([-50.0, -1.0, 2.0, 50.0], device="cuda"))
+        field = g.semantic_render_field
+        torch.testing.assert_close(field, torch.sigmoid(g.semantic_mask.detach()))
+        self.assertTrue(bool(((field >= 0) & (field <= 1)).all()))
+        self.assertTrue(g.semantic_render_bounded)
+        self.assertFalse(g.semantic_render_logits)
+        field.sum().backward()                     # gradient reaches the stored logits
+        self.assertGreater(float(g.semantic_mask.grad.abs().max()), 0.0)
+
+    def test_render_field_per_activation(self):
+        r = _model("render_sigmoid")
+        self.assertIs(r.semantic_render_field, r.semantic_mask)
+        self.assertTrue(r.semantic_render_logits)
+        self.assertFalse(r.semantic_render_bounded)
+        n = _model("none")
+        self.assertIs(n.semantic_render_field, n.semantic_mask)
+        self.assertFalse(n.semantic_render_logits)
+        self.assertFalse(n.semantic_render_bounded)
 
     def test_unknown_activation_raises(self):
         with self.assertRaises(ValueError):

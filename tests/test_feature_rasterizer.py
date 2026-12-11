@@ -275,6 +275,27 @@ class RenderSemanticCoverageTests(unittest.TestCase):
         self.assertIsNone(xyz.grad)   # geometry detached by default
         self.assertIsNone(opac.grad)
 
+    def test_per_gaussian_sigmoid_render_stays_in_unit_range(self):
+        """Activation "sigmoid": rendering p_i = sigmoid(logit_i) gives S/A in [0, 1]
+        for any logits (no cancellation possible), and the unclamped loss reaches
+        every logit that contributes to a covered pixel."""
+        from gaussian_renderer import render_semantic_coverage
+        from utils.loss_utils import semantic_full_render_loss
+        cam, pc, pipe, _, _ = self._fixture()
+        g = torch.Generator(device="cuda").manual_seed(3)
+        logit = (torch.randn(300, device="cuda", generator=g) * 8.0).requires_grad_(True)
+        S, A = render_semantic_coverage(cam, pc, pipe, torch.sigmoid(logit))
+        covered = A > 1e-4
+        z = S[covered] / A[covered]
+        self.assertGreaterEqual(z.min().item(), -1e-5)
+        self.assertLessEqual(z.max().item(), 1.0 + 1e-5)
+        target = torch.ones_like(S)
+        loss, _ = semantic_full_render_loss(S, A, target, bounded=True, min_valid_pixels=1)
+        loss.backward()
+        # every visible Gaussian is pushed towards the object label (gradient < 0)
+        self.assertGreater(int((logit.grad < 0).sum()), 0)
+        self.assertEqual(int((logit.grad > 0).sum()), 0)
+
 
 class SemanticFullRenderLossTests(unittest.TestCase):
     """Pure tensor tests of utils.loss_utils.semantic_full_render_loss (CPU)."""
@@ -337,6 +358,43 @@ class SemanticFullRenderLossTests(unittest.TestCase):
         loss, _ = semantic_full_render_loss(S, A, target, logits=True, min_valid_pixels=1)
         loss.backward()
         self.assertGreater(float(S.grad[0, 0]), 0.0)          # logit field: pushed down
+
+    def test_bounded_mode_is_unclamped_bce_of_mean_probability(self):
+        target = (torch.rand(12, 12) > 0.5).float()
+        A = torch.rand(12, 12) * 0.9 + 0.1
+        z = torch.rand(12, 12)                     # weighted mean of [0,1] values
+        loss, _ = semantic_full_render_loss(z * A, A, target, bounded=True)
+        zz = z * A / (A + 1e-6)
+        bce = -(target * torch.log(zz + 1e-6) + (1 - target) * torch.log(1 - zz + 1e-6))
+        self.assertAlmostEqual(loss.item(), ((A * bce).sum() / (A.sum() + 1e-6)).item(), places=5)
+
+    def test_bounded_mode_keeps_gradient_where_the_clamp_kills_it(self):
+        # Object pixel (target 1) whose contributors are all ~0: wrong, z far below eps.
+        target = torch.ones(4, 4)
+        A = torch.ones(4, 4)
+        S = torch.full((4, 4), 0.8)
+        S[0, 0] = 1e-9
+        S.requires_grad_(True)
+        loss, _ = semantic_full_render_loss(S, A, target, min_valid_pixels=1)
+        loss.backward()
+        self.assertEqual(float(S.grad[0, 0]), 0.0)            # clamped probability: no gradient
+        S.grad = None
+        loss, _ = semantic_full_render_loss(S, A, target, bounded=True, min_valid_pixels=1)
+        loss.backward()
+        self.assertLess(float(S.grad[0, 0]), 0.0)             # bounded: pushed up
+
+    def test_bounded_unnormalised_mode_is_bce_of_sum(self):
+        S = torch.rand(8, 8)
+        target = (torch.rand(8, 8) > 0.5).float()
+        loss, _ = semantic_full_render_loss(S, torch.ones(8, 8), target,
+                                            normalize_by_coverage=False, bounded=True)
+        bce = -(target * torch.log(S + 1e-6) + (1 - target) * torch.log(1 - S + 1e-6))
+        self.assertAlmostEqual(loss.item(), bce.mean().item(), places=5)
+
+    def test_logits_and_bounded_are_exclusive(self):
+        with self.assertRaises(ValueError):
+            semantic_full_render_loss(torch.zeros(4, 4), torch.ones(4, 4), torch.zeros(4, 4),
+                                      logits=True, bounded=True)
 
     def test_logits_need_coverage_normalisation(self):
         with self.assertRaises(ValueError):

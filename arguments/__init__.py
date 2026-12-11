@@ -69,9 +69,14 @@ class ModelParams(ParamGroup):
         self.semantic_init_vote = 0.5
         self.semantic_init_outside = 0.5
         # Semantic field parameterisation (scene/gaussian_model.py):
+        #   "sigmoid" -- each Gaussian stores a logit; the sigmoid is applied
+        #       per Gaussian and the loss renders the probabilities, so S/A is
+        #       a weighted mean of values in [0, 1]: no cancellation along a
+        #       ray and no clamp (every pixel keeps its gradient).
         #   "render_sigmoid" -- each Gaussian stores a logit; the loss renders
         #       the logits and applies the sigmoid to the rendered pixel,
-        #       sigmoid(S/A), so no pixel loses its gradient to a clamp.
+        #       sigmoid(S/A), so no pixel loses its gradient to a clamp, but
+        #       logits of opposite sign can cancel along a ray.
         #   "none" -- each Gaussian stores the probability directly
         #       (unbounded, clamped in the loss; legacy).
         # Saved PLYs hold per-Gaussian probabilities in both cases.
@@ -137,6 +142,32 @@ class OptimizationParams(ParamGroup):
         self.optimizer_type = "default"
         
         super().__init__(parser, "Optimization Parameters")
+
+def write_cfg_args(model_path, *groups):
+    """Write the options of a run to <model_path>/cfg_args.
+
+    The file holds one argparse Namespace repr, read back by get_combined_args
+    (render.py) via eval. Extra keys there are harmless: readers extract only
+    their own groups, and command-line values take precedence.
+
+    Args:
+        model_path: output folder of the run (must exist).
+        *groups: extracted parameter groups (e.g. ModelParams, then
+            OptimizationParams), each an object whose vars() are the options.
+
+    Raises:
+        ValueError if two groups give the same option different values.
+    """
+    merged = {}
+    for group in groups:
+        for key, value in vars(group).items():
+            if key in merged and merged[key] != value:
+                raise ValueError("option '{}' has conflicting values {!r} and {!r}".format(
+                    key, merged[key], value))
+            merged[key] = value
+    with open(os.path.join(model_path, "cfg_args"), "w") as cfg_log_f:
+        cfg_log_f.write(str(Namespace(**merged)))
+
 
 def get_combined_args(parser : ArgumentParser):
     cmdlne_string = sys.argv[1:]

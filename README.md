@@ -102,7 +102,7 @@ Semantic-loss options (defaults in `arguments/__init__.py`):
 |---|---|---|
 | `--semantic_render` | `full` | `full`: every contributor, exact front-to-back compositing (CUDA feature rasterizer) · `topk`: top-K contributor compositing, the formulation described in the article |
 | `--semantic_norm` | `coverage` | `coverage`: BCE on S/A (rendered semantics divided by accumulated alpha), weighted by A · `none`: BCE on the clamped render S |
-| `--semantic_activation` | `render_sigmoid` | `render_sigmoid`: per-Gaussian logits, sigmoid applied to the rendered pixel · `none`: per-Gaussian probabilities (required by `topk` and by `--semantic_norm none`) |
+| `--semantic_activation` | `render_sigmoid` | `sigmoid`: per-Gaussian logits, sigmoid applied to each Gaussian before rendering (values stay in [0, 1], cannot cancel along a ray) · `render_sigmoid`: per-Gaussian logits, sigmoid applied to the rendered pixel · `none`: unbounded per-Gaussian values (required by `topk`; `--semantic_norm none` needs `none` or `sigmoid`) |
 | `--semantic_init` | `sfm_mask` | SfM points that fall inside the masks start at probability 1, all others at 0.5 |
 
 ### 2. Instance embedding and clustering
@@ -115,7 +115,7 @@ python instance_embedding_clustering.py   --colmap_dir <dataset>   --model_dir <
 
 ```bash
 python -m unittest tests.test_feature_rasterizer tests.test_semantic_activation tests.test_semantic_init \
-                   tests.test_gaussian_lineage tests.test_rgb_masking
+                   tests.test_gaussian_lineage tests.test_rgb_masking tests.test_cfg_args
 ```
 
 ---

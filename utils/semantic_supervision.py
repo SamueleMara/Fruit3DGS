@@ -54,20 +54,21 @@ def full_semantic_mask_loss(viewpoint_cam, gaussians, pipe, opt):
     Args:
         viewpoint_cam: training Camera with a binary `mask` (and optional
             `alpha_mask`, used as a per-pixel weight like the top-K loss).
-        gaussians: GaussianModel; its raw semantic field `semantic_mask` [N]
-            is rendered. With semantic_activation "render_sigmoid" that field
-            holds logits and the sigmoid is applied to the rendered pixel
-            (sigmoid(S/A)); with "none" it holds probabilities.
+        gaussians: GaussianModel; its `semantic_render_field` [N] is rendered:
+            "sigmoid" -> per-Gaussian probabilities sigmoid(logit_i), loss
+            unclamped (bounded); "render_sigmoid" -> raw logits, sigmoid applied
+            to the rendered pixel (sigmoid(S/A)); "none" -> raw values, clamped.
         pipe: PipelineParams.
         opt: OptimizationParams (reads `semantic_norm`).
 
     Returns:
         (loss or None, stats dict). None means no covered pixel to supervise.
     """
-    S, A = render_semantic_coverage(viewpoint_cam, gaussians, pipe, gaussians.semantic_mask,
+    S, A = render_semantic_coverage(viewpoint_cam, gaussians, pipe, gaussians.semantic_render_field,
                                     detach_geometry=True)
     pixel_weight = viewpoint_cam.alpha_mask.cuda() if getattr(viewpoint_cam, "alpha_mask", None) is not None else None
     return semantic_full_render_loss(
         S, A, viewpoint_cam.mask.cuda(), pixel_weight=pixel_weight,
         normalize_by_coverage=(str(opt.semantic_norm) == "coverage"),
-        logits=(gaussians.semantic_activation == "render_sigmoid"))
+        logits=gaussians.semantic_render_logits,
+        bounded=gaussians.semantic_render_bounded)

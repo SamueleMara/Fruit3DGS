@@ -23,7 +23,7 @@ from utils.image_utils import psnr
 from utils.rgb_masking import (setup_rgb_carving, sample_background,
                                rgb_loss_pair, rgb_eval_target, object_depth_mask)
 from argparse import ArgumentParser, Namespace
-from arguments import ModelParams, PipelineParams, OptimizationParams
+from arguments import ModelParams, PipelineParams, OptimizationParams, write_cfg_args
 from filter import filter_and_save
 
 try:
@@ -61,7 +61,7 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
         print("[INFO] No mask_dir provided. Skipping point cloud filtering.")    
 
     first_iter = 0
-    tb_writer = prepare_output_and_logger(dataset)
+    tb_writer = prepare_output_and_logger(dataset, opt)
     gaussians = GaussianModel(dataset.sh_degree, opt.optimizer_type)
     scene = Scene(dataset, gaussians)
     gaussians.training_setup(opt)
@@ -240,7 +240,8 @@ def training(dataset, opt, pipe, testing_iterations, saving_iterations, checkpoi
                 filter_and_save(scene, mask_dir=mask_dir, iteration=iteration, K=topk_contrib)
 
 
-def prepare_output_and_logger(args):    
+def prepare_output_and_logger(args, opt=None):
+    """Create the output folder, write cfg_args (model + optimisation options) and the TensorBoard writer."""
     if not args.model_path:
         if os.getenv('OAR_JOB_ID'):
             unique_str=os.getenv('OAR_JOB_ID')
@@ -251,8 +252,7 @@ def prepare_output_and_logger(args):
     # Set up output folder
     print("Output folder: {}".format(args.model_path))
     os.makedirs(args.model_path, exist_ok = True)
-    with open(os.path.join(args.model_path, "cfg_args"), 'w') as cfg_log_f:
-        cfg_log_f.write(str(Namespace(**vars(args))))
+    write_cfg_args(args.model_path, args, *([opt] if opt is not None else []))
 
     # Create Tensorboard writer
     tb_writer = None

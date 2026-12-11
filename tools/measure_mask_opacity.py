@@ -12,6 +12,8 @@ Semantic field (per-Gaussian `semantic_mask` s_i), same metrics for any model:
 
   semantic_iou_full      IoU(mask, {S/A > 0.5 and A > 0.5}), S and A from the
                          exact full-contributor render (render_semantic_coverage)
+                         of the per-Gaussian probabilities s_i: the pixel
+                         prediction the "sigmoid" (and "none") training loss uses
   semantic_iou_full_raw  IoU(mask, {S > 0.5})
   semantic_iou_full_logit IoU(mask, {sigmoid(S_l/A) > 0.5 and A > 0.5}), S_l the
                          render of the per-Gaussian logits logit(s_i) (s_i

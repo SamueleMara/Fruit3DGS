@@ -29,13 +29,13 @@ try:
 except:
     pass
 
-SEMANTIC_ACTIVATIONS = ("render_sigmoid", "none")
+SEMANTIC_ACTIVATIONS = ("render_sigmoid", "sigmoid", "none")
 
 
 class GaussianModel:
 
     # Probability clamp used when a semantic value is mapped into logit space
-    # (semantic_activation="render_sigmoid"). At initialisation a "certain" SfM value
+    # (semantic_activation "render_sigmoid" or "sigmoid"). At initialisation a "certain" SfM value
     # of 1 becomes p = 0.99 (logit ~4.6) instead of +inf, so a mislabelled seed
     # point can still be corrected by the mask loss. Loading a PLY uses a much
     # tighter clamp, to round-trip stored probabilities almost exactly.
@@ -66,14 +66,21 @@ class GaussianModel:
             optimizer_type: "default" or "sparse_adam".
             semantic_activation: what the stored per-Gaussian field
                 `semantic_mask` holds:
+                "sigmoid" -- a logit; the sigmoid is applied PER GAUSSIAN and
+                    training renders the probabilities p_i = sigmoid(logit_i).
+                    Every rendered pixel value S/A is then a weighted mean of
+                    numbers in [0, 1]: values cannot cancel along a ray, and a
+                    pixel is predicted 0 (or 1) only if all its contributors are.
                 "render_sigmoid" -- a logit. Training renders the raw logits
                     and applies the sigmoid to the rendered pixel value (see
-                    utils.loss_utils.semantic_pixel_prediction); `get_sem`
-                    (= sigmoid of the logit) is the per-Gaussian probability
-                    used for export and downstream tools.
-                "none" -- the probability itself (legacy; also the right choice
-                    for models loaded from a PLY, which always stores
-                    probabilities).
+                    utils.loss_utils.semantic_pixel_prediction); large logits
+                    of opposite sign can cancel along a ray.
+                "none" -- the probability itself, unbounded (legacy; also the
+                    right choice for models loaded from a PLY, which always
+                    stores probabilities).
+                For "sigmoid" and "render_sigmoid", `get_sem` (= sigmoid of
+                the logit) is the per-Gaussian probability used for export and
+                downstream tools.
         """
         if semantic_activation not in SEMANTIC_ACTIVATIONS:
             raise ValueError("semantic_activation must be one of {}, got '{}'".format(
@@ -167,13 +174,34 @@ class GaussianModel:
     def get_sem(self):
         """Per-Gaussian semantic probability [N] (differentiable), or None.
 
-        Not what the training loss renders: the loss composites the raw field
-        `semantic_mask` (logits under "render_sigmoid") and applies the
-        sigmoid per pixel.
+        What the training loss renders is `semantic_render_field` (equal to
+        this for "sigmoid" and "none"; the raw logits for "render_sigmoid").
         """
         if self.semantic_mask is None or self.semantic_activation == "none":
             return self.semantic_mask
         return torch.sigmoid(self.semantic_mask)
+
+    @property
+    def semantic_render_field(self):
+        """Per-Gaussian value [N] the semantic loss composites (differentiable).
+
+        "sigmoid": the probabilities get_sem (in [0, 1]); "render_sigmoid": the
+        raw logits; "none": the raw (unbounded) values.
+        """
+        if self.semantic_activation == "render_sigmoid":
+            return self.semantic_mask
+        return self.get_sem
+
+    @property
+    def semantic_render_logits(self):
+        """True if `semantic_render_field` holds logits (sigmoid applied per pixel)."""
+        return self.semantic_activation == "render_sigmoid"
+
+    @property
+    def semantic_render_bounded(self):
+        """True if `semantic_render_field` is guaranteed to lie in [0, 1]
+        (so the rendered S/A does too and the loss needs no clamp)."""
+        return self.semantic_activation == "sigmoid"
 
     def enable_lineage(self, iteration):
         """Start per-Gaussian lineage tracking (debug): every current Gaussian gets
@@ -186,7 +214,8 @@ class GaussianModel:
         """Map semantic probabilities [N] to the stored parameter space.
 
         Inverse of `get_sem`: identity for "none", a clamped logit for
-        "render_sigmoid" (clamp to [eps, 1-eps], default SEMANTIC_INIT_EPS).
+        "sigmoid" / "render_sigmoid" (clamp to [eps, 1-eps], default
+        SEMANTIC_INIT_EPS).
         """
         prob = torch.as_tensor(prob, dtype=torch.float32, device="cuda").reshape(-1)
         if self.semantic_activation == "none":
@@ -235,8 +264,8 @@ class GaussianModel:
         Args:
             semantic_init: optional [N] initial semantic probability per point
                 (e.g. utils.semantic_init.init_semantics_from_sfm_masks);
-                default 0.5. With semantic_activation="render_sigmoid" it is stored as
-                a logit, clamped to [SEMANTIC_INIT_EPS, 1-SEMANTIC_INIT_EPS].
+                default 0.5. With semantic_activation "sigmoid" / "render_sigmoid"
+                it is stored as a logit, clamped to [SEMANTIC_INIT_EPS, 1-SEMANTIC_INIT_EPS].
         """
         self.spatial_lr_scale = spatial_lr_scale
         self.lineage = None  # all rows replaced: any lineage would be misaligned
@@ -588,6 +617,15 @@ class GaussianModel:
 
 
     def densify_and_split(self, grads, grad_threshold, scene_extent, N=2):
+        """Replace large high-gradient Gaussians by N smaller children sampled inside them.
+
+        Args:
+            grads: [M, 1] mean screen-space RGB gradient (M <= N_now: rows
+                appended since, e.g. by cloning, count as zero gradient).
+            grad_threshold: selection threshold on grads.
+            scene_extent: scene radius; "large" = max scale > percent_dense * extent.
+            N: children per parent (scales divided by 0.8 * N).
+        """
         n_init_points = self.get_xyz.shape[0]
         # Extract points that satisfy the gradient condition
         padded_grad = torch.zeros((n_init_points), device="cuda")
@@ -626,6 +664,13 @@ class GaussianModel:
         self.prune_points(prune_filter)
 
     def densify_and_clone(self, grads, grad_threshold, scene_extent):
+        """Duplicate small high-gradient Gaussians in place (same position and values).
+
+        Args:
+            grads: [N, 1] mean screen-space RGB gradient.
+            grad_threshold: selection threshold on grads.
+            scene_extent: scene radius; "small" = max scale <= percent_dense * extent.
+        """
         # Extract points that satisfy the gradient condition
         selected_pts_mask = torch.where(torch.norm(grads, dim=-1) >= grad_threshold, True, False)
         selected_pts_mask = torch.logical_and(selected_pts_mask,
@@ -654,6 +699,15 @@ class GaussianModel:
                            birth_kind=KIND_CLONE)
 
     def densify_and_prune(self, max_grad, min_opacity, extent, max_screen_size, radii):
+        """Clone / split from the accumulated gradients, then prune.
+
+        Args:
+            max_grad: threshold on the mean screen-space RGB gradient.
+            min_opacity: prune below this opacity.
+            extent: scene radius (clone/split size cut, world-size prune).
+            max_screen_size: prune above this screen radius in pixels (None: off).
+            radii: [N] screen radii of the last render.
+        """
         grads = self.xyz_gradient_accum / self.denom
         grads[grads.isnan()] = 0.0
 

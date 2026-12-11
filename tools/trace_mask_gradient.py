@@ -78,11 +78,17 @@ lineage.npz:
 
 Usage:
   python tools/trace_mask_gradient.py -s <dataset> -m <model_dir> --mask_dir <masks> \
-      [--iteration N] [--semantic_activation none|render_sigmoid] [--out trace.json]
+      [--iteration N] [--semantic_activation none|sigmoid|render_sigmoid] [--out trace.json]
 
-A model loaded from a PLY holds probabilities: trace a legacy model with
---semantic_activation none. With render_sigmoid the stored probabilities are
-mapped back to logits (clamped to 1e-6), i.e. the field the loss trained.
+Pass the activation the model was TRAINED with: it is read from the command
+line, not from the model's cfg_args (default render_sigmoid). A model loaded
+from a PLY holds probabilities: trace a legacy model with --semantic_activation
+none. With sigmoid / render_sigmoid the stored probabilities are mapped back
+to logits (clamped to 1e-6), i.e. the field the loss trained.
+
+"field" below is the rendered per-Gaussian value (GaussianModel.
+semantic_render_field): probabilities for sigmoid, raw values for none, logits
+for render_sigmoid (for which the [0, 1] and z statistics are NaN).
 """
 import json
 import os
@@ -196,7 +202,7 @@ def trace_mask_gradient(scene, gaussians, pipe, opt, lineage=None, prev_lineage=
     exposure = torch.zeros_like(gaussians.semantic_mask)
     expo = {k: torch.zeros_like(gaussians.semantic_mask) for k in ("fg", "bg", "miss", "false")}
     n_fg_pred_bg = n_bg_pred_fg = n_fg = n_bg = 0.0
-    logits = gaussians.semantic_activation == "render_sigmoid"
+    logits = gaussians.semantic_render_logits
     cams = 0
     for cam in scene.getTrainCameras():
         if cam.mask is None:
@@ -214,12 +220,12 @@ def trace_mask_gradient(scene, gaussians, pipe, opt, lineage=None, prev_lineage=
         sem_grad_abs += gaussians.semantic_mask.grad.abs()
 
         with torch.no_grad():
-            S, A = render_semantic_coverage(cam, gaussians, pipe, gaussians.semantic_mask)
+            S, A = render_semantic_coverage(cam, gaussians, pipe, gaussians.semantic_render_field)
             H, W = S.shape
             target = cam.mask.cuda().reshape(H, W) > 0.5
             covered = A > 1e-8
             _, pred, live = semantic_pixel_prediction(
-                S, A, logits=(gaussians.semantic_activation == "render_sigmoid"))
+                S, A, logits=gaussians.semantic_render_logits, bounded=gaussians.semantic_render_bounded)
             wrong = (pred > 0.5) != target
             n_wrong += float((covered & wrong).sum())
             n_mask += float((covered & target).sum())
@@ -253,19 +259,17 @@ def trace_mask_gradient(scene, gaussians, pipe, opt, lineage=None, prev_lineage=
                 "miss": covered & target & (pred <= 0.5), "false": covered & ~target & (pred > 0.5)}
         n_fg += float(sels["fg"].sum()); n_bg += float(sels["bg"].sum())
         n_fg_pred_bg += float(sels["miss"].sum()); n_bg_pred_fg += float(sels["false"].sum())
-        field = gaussians.semantic_mask.detach().clone().requires_grad_(True)
+        # dS/d(field_i) = alpha_i T_i: a detached leaf, so the weights do not
+        # pick up the activation's derivative (e.g. the sigmoid's p(1-p)).
+        field = gaussians.semantic_render_field.detach().clone().requires_grad_(True)
         S_x, _ = render_semantic_coverage(cam, gaussians, pipe, field)
         for k, sel in sels.items():
             if bool(sel.any()):
                 expo[k] += torch.autograd.grad(S_x[sel].sum(), field, retain_graph=True)[0]
-        del S_x, field
-
         # --- culprits: per-Gaussian weight alpha_i T_i summed over dead wrong pixels ---
         if bool(dead_wrong.any()):
-            gaussians.semantic_mask.grad = None
-            S_e, _ = render_semantic_coverage(cam, gaussians, pipe, gaussians.semantic_mask)
-            S_e[dead_wrong].sum().backward()
-            exposure += gaussians.semantic_mask.grad
+            exposure += torch.autograd.grad(S_x[dead_wrong].sum(), field)[0]
+        del S_x, field
 
         with torch.no_grad():
             # visibility: any Gaussian with positive screen radius in this view
@@ -288,7 +292,7 @@ def trace_mask_gradient(scene, gaussians, pipe, opt, lineage=None, prev_lineage=
     result["gaussians_visible"] = n_vis
     result["gaussians_visible_zero_grad_frac"] = float(((sem_grad_abs == 0) & visible).sum()) / max(n_vis, 1)
     with torch.no_grad():
-        field = gaussians.semantic_mask.detach()
+        field = gaussians.semantic_render_field.detach()
         # [0,1] range / z bins only mean something for a probability field
         nan = float("nan")
         result["gaussians_visible_outside01_frac"] = (nan if logits else
