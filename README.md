@@ -34,12 +34,7 @@ git clone --recursive https://github.com/SamueleMara/Fruit3DGS.git
 cd Fruit3DGS
 ```
 
-The rasterizer submodule (`submodules/diff-gaussian-rasterization`, our fork with the semantic and contributor outputs) is referenced over SSH. Without a GitHub SSH key, rewrite the URL before fetching the submodules:
-
-```bash
-git config --global url."https://github.com/".insteadOf git@github.com:
-git submodule update --init --recursive
-```
+`--recursive` also fetches our rasterizer fork ([SamueleMara/diff-gaussian-rasterization](https://github.com/SamueleMara/diff-gaussian-rasterization), with the semantic and contributor outputs) into `submodules/diff-gaussian-rasterization`. For a clone made without it, run `git submodule update --init --recursive`.
 
 ### 2. Python environment
 
@@ -109,13 +104,6 @@ Semantic-loss options (defaults in `arguments/__init__.py`):
 
 ```bash
 python instance_embedding_clustering.py   --colmap_dir <dataset>   --model_dir <model_output>   --mask_dir <dataset>/masks   --mask_inst_dir <dataset>/mask_instances   --cluster_alg dbscan
-```
-
-### Tests
-
-```bash
-python -m unittest tests.test_feature_rasterizer tests.test_semantic_activation tests.test_semantic_init \
-                   tests.test_gaussian_lineage tests.test_rgb_masking tests.test_cfg_args
 ```
 
 ---
